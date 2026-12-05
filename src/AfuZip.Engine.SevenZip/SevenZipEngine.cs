@@ -25,6 +25,11 @@ public sealed class SevenZipEngine(string? libraryPath = null) : IArchiveEngine
     public bool HasZstd => _library.Value is { } library &&
                            (library.EncoderMethods.Contains("ZSTD") || library.FindFormat("zstd") is { CanUpdate: true });
 
+    /// <summary>Yüklü 7z.dll'in sıkıştırabildiği yöntemler (LZMA2, PPMD...; 7-Zip ZS'de ZSTD, BROTLI...).</summary>
+    internal IReadOnlySet<string> EncoderMethods => _library.Value?.EncoderMethods ?? NoMethods;
+
+    private static readonly IReadOnlySet<string> NoMethods = new HashSet<string>();
+
     // 7-Zip bilinmeyen formatları da imza ve uzantıyla dener; bu yüzden Unknown dahil her formatı okur.
     public bool Supports(ArchiveFormat format, Capability needed)
     {
