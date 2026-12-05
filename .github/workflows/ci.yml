@@ -29,7 +29,9 @@ jobs:
       - name: Sıkıştırma matrisi özeti
         if: always()
         shell: pwsh
-        run: if (Test-Path "$env:RUNNER_TEMP/matrix.md") { Get-Content "$env:RUNNER_TEMP/matrix.md" >> $env:GITHUB_STEP_SUMMARY }
+        run: |
+          $report = "$env:RUNNER_TEMP/matrix.md"
+          if (Test-Path $report) { Get-Content $report | Tee-Object -Variable lines | Write-Host; $lines >> $env:GITHUB_STEP_SUMMARY }
 
       - name: CLI duman testi
         shell: pwsh
@@ -224,7 +226,9 @@ jobs:
       - name: Sıkıştırma matrisi özeti (7-Zip ZS)
         if: always()
         shell: pwsh
-        run: if (Test-Path "$env:RUNNER_TEMP/matrix-zs.md") { Get-Content "$env:RUNNER_TEMP/matrix-zs.md" >> $env:GITHUB_STEP_SUMMARY }
+        run: |
+          $report = "$env:RUNNER_TEMP/matrix-zs.md"
+          if (Test-Path $report) { Get-Content $report | Tee-Object -Variable lines | Write-Host; $lines >> $env:GITHUB_STEP_SUMMARY }
 
       # Ortam değişkeni olmadan: CLI 7-Zip ZS'yi kendisi bulmalı ve Hızlı/Geliştirici presetleri gerçekten ZSTD yazmalı.
       - name: CLI duman testi (Zstandard)

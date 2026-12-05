@@ -174,9 +174,14 @@ public class CompressionMatrixTests(ITestOutputHelper output)
         using var temp = new TempDir();
         var file = temp.WriteFile("kaynak.txt", TurkishText(4000));
         var info = new ProcessStartInfo(makecab) { WorkingDirectory = temp.Path, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in compression == "LZX"
-                     ? new[] { "/D", "CompressionType=LZX", "/D", "CompressionMemory=21" }
-                     : ["/D", $"CompressionType={compression}"])
+        // makecab'te sıkıştırmasız CAB bir CompressionType değil, ayrı bir yönerge: Compress=OFF.
+        string[] directives = compression switch
+        {
+            "LZX" => ["/D", "CompressionType=LZX", "/D", "CompressionMemory=21"],
+            "NONE" => ["/D", "Compress=OFF"],
+            _ => ["/D", $"CompressionType={compression}"],
+        };
+        foreach (var arg in directives)
             info.ArgumentList.Add(arg);
         foreach (var arg in new[] { "/L", temp.Path, file, "test.cab" })
             info.ArgumentList.Add(arg);
