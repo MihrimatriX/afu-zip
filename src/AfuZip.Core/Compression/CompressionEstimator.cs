@@ -58,7 +58,7 @@ public static class CompressionEstimator
 
     private static double Ratio(Kind kind, CompressionPreset preset)
     {
-        if (preset.Level == 0 || preset.Method is "Copy" or "Store")
+        if (preset.Stores)
             return 1;
 
         var strong = preset.Level >= 7;
@@ -81,7 +81,7 @@ public static class CompressionEstimator
     /// <summary>MB/sn, tüm çekirdeklerle. Kabaca 2024 masaüstü işlemcisinde ölçülen değerler.</summary>
     private static double Speed(Kind kind, CompressionPreset preset, int cores)
     {
-        if (preset.Level == 0 || preset.Method is "Copy" or "Store")
+        if (preset.Stores)
             return 800;
 
         var perCore = (Family(preset), preset.Level) switch

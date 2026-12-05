@@ -61,7 +61,8 @@ public class CompressionMatrixTests(ITestOutputHelper output)
         // CreateArchiveViewModel.BuildPreset gibi: solid yalnızca 7z'de.
         var preset = new CompressionPreset("custom", $"{extension} {method}", format, method, level,
             Solid: format == ArchiveFormat.SevenZip, "test", TarWrapped: tarWrapped);
-        await RoundTripAsync(preset, extension, checkMethod: level > 0);
+        // Seviye 0, 7z ve zip'te "sakla" demek: arayüz ve tahmin böyle varsayar, arşivde Copy/Store görünmeli.
+        await RoundTripAsync(preset, extension, checkMethod: true, expectedMethod: preset.Stores ? "Copy" : method);
     }
 
     [Theory]
@@ -204,7 +205,7 @@ public class CompressionMatrixTests(ITestOutputHelper output)
 
     // --- Ortak --------------------------------------------------------------------------------------
 
-    private async Task RoundTripAsync(CompressionPreset preset, string extension, bool checkMethod)
+    private async Task RoundTripAsync(CompressionPreset preset, string extension, bool checkMethod, string? expectedMethod = null)
     {
         using var temp = new TempDir();
         var source = BuildSource(temp);
@@ -230,7 +231,7 @@ public class CompressionMatrixTests(ITestOutputHelper output)
             var text = reader.Entries.Single(e => e.Path == "kaynak/metin/türkçe.txt");
             actualMethod = text.Method;
             if (checkMethod && preset.Format is ArchiveFormat.SevenZip or ArchiveFormat.Zip)
-                AssertMethod(preset.Method, actualMethod);
+                AssertMethod(expectedMethod ?? preset.Method, actualMethod);
 
             var test = await reader.TestAsync(ct: Ct);
             Assert.True(test.Success, string.Join("; ", test.Failed));

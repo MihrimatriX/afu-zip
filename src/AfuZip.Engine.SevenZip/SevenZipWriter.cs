@@ -229,6 +229,12 @@ internal static class SevenZipWriter
 
         try
         {
+            // Seviye 0 = sakla. Yöntem açıkça verildiğinde 7z.dll x=0'ı o yöntemin en hızlı ayarı sayar (LZMA2:16,
+            // Deflate); arayüz, CLI ve tahmin ise sıkıştırmasız bekler. Yedek yöntem seçiminden önce yapılır ki ZSTD
+            // yokken seviye 0 LZMA2 1'e dönmesin.
+            if (preset.Stores && handler is "7z" or "zip" && !preset.Method.Equals("Copy", StringComparison.OrdinalIgnoreCase))
+                preset = preset with { Method = "Copy" };
+
             // Yöntemin varlığı SetProperties'te değil UpdateItems'ta denetlenir; bu yüzden önceden bakılır.
             if (library.EncoderMethods.Count > 0 && handler is "7z" or "zip" &&
                 !library.EncoderMethods.Contains(preset.Method) && !preset.Method.Equals("Copy", StringComparison.OrdinalIgnoreCase) &&
