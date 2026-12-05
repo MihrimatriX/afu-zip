@@ -204,7 +204,7 @@ var targetArg = new Argument<FileInfo>("hedef")
 var sourcesArg = new Argument<string[]>("kaynaklar") { Description = "Dosya ve klasörler", Arity = ArgumentArity.OneOrMore };
 var presetOpt = new Option<string?>("--preset", "-m") { Description = "fast, balanced, max, share, dev (verilmezse uzantıdan)" };
 presetOpt.AcceptOnlyFromAmong([.. CompressionPreset.All.Select(p => p.Id)]);
-var levelOpt = new Option<int?>("--level", "-x") { Description = "Sıkıştırma seviyesi: 0 (sakla) – 9 (zstd'de 1–22)" };
+var levelOpt = new Option<int?>("--level", "-x") { Description = "Sıkıştırma seviyesi: 0 (7z ve zip'te sakla) – 9 (zstd'de 1–22)" };
 var headersOpt = new Option<bool>("--encrypt-headers", "-he") { Description = "7z: dosya adlarını da şifrele (parola gerekir)" };
 var volumeOpt = new Option<string?>("--volume", "-v") { Description = "Ciltlere böl: 100m, 700m, 4g" };
 var threadsOpt = new Option<int?>("--threads", "-mt") { Description = "İş parçacığı sayısı (verilmezse tüm çekirdekler)" };
