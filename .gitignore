@@ -7,9 +7,10 @@ obj/
 *.binlog
 TestResults/
 artifacts/
+publish/
 *.msix
 *.appx
 AppPackages/
 BundleArtifacts/
-# 7-Zip ikilileri depoya girmez; README'deki adımla yerel olarak eklenir
+# 7-Zip ikilileri depoya girmez; tools/fetch-engine.ps1 indirir
 7z.dll

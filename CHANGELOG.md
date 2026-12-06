@@ -2,7 +2,7 @@
 
 Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/).
 
-## [Yayınlanmadı]
+## [0.7.1] - 2026-12-06
 
 ### Eklendi
 - 7-Zip motoru (7z.dll, 7-Zip 26.06) kurulum programına ve taşınabilir zip'e dahil; kullanıcının 7-Zip kurmasına gerek yok.
@@ -14,6 +14,11 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
 - Testler ve duman testleri, imajdaki 7-Zip yerine dağıtılan 7z.dll ile çalışır.
 - Site `gh-pages` dalı yerine GitHub Pages iş akışıyla (`deploy-pages`) yayınlanır.
 - `global.json` daha yeni .NET SDK ana sürümleriyle de derlemeye izin verir.
+- Motor arama sırası: kurulu 7-Zip ZS (Zstandard için), sonra paketteki 7z.dll, sonra kurulu 7-Zip.
+
+### Düzeltildi
+- Seviye 0, 7z ve zip'te dosyaları gerçekten sıkıştırmadan saklar.
+- Derleme çıktısı (`publish/`) depodan çıkarıldı.
 
 ## [0.7.0] - 2026-11-01
 
@@ -63,7 +68,7 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
 
 İlk yayın: okuma, çıkarma, oluşturma ve düzenleme (Faz 0, 1, 3).
 
-[Yayınlanmadı]: https://github.com/MihrimatriX/afu-zip/compare/v0.7.0...main
+[0.7.1]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.6.0
 [0.5.1]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.5.1
