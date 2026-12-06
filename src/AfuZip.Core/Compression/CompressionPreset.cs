@@ -30,6 +30,15 @@ public sealed record CompressionPreset(
     public static IReadOnlyList<CompressionPreset> All { get; } = [Fast, Balanced, Maximum, Share, Developer];
 
     /// <summary>
+    /// Sıkıştırmadan mı saklar? 7z ve zip'te seviye 0 "sakla" demektir (7-Zip arayüzündeki gibi); düz tar hiç
+    /// sıkıştırmaz. gzip, xz, bzip2 ve zstd saklayamaz: onlarda 0 en hızlı seviyedir.
+    /// </summary>
+    public bool Stores =>
+        Method.Equals("Copy", StringComparison.OrdinalIgnoreCase) || Method.Equals("Store", StringComparison.OrdinalIgnoreCase) ||
+        Format == ArchiveFormat.Tar ||
+        Level == 0 && Format is ArchiveFormat.SevenZip or ArchiveFormat.Zip;
+
+    /// <summary>
     /// Diyalogsuz sıkıştırma (sağ tık) için: kimliği verilen preset, kurulu motorların yapabildiğine uyarlanır.
     /// 7z.dll yoksa zip'e (yönetilen motor), Zstandard yoksa 7z'de LZMA2'ye, tar.zst'de Dengeli'ye düşer.
     /// </summary>

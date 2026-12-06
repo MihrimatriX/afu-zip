@@ -267,6 +267,28 @@ public class CompressionEstimatorTests
         var store = CompressionEstimator.Estimate(Mixed, CompressionPreset.Balanced with { Level = 0 });
         Assert.InRange(store.Ratio, 0.99, 1.01);
     }
+
+    [Theory]
+    [InlineData("a.7z", 0, true)]
+    [InlineData("a.zip", 0, true)]
+    [InlineData("a.tar", 0, true)]
+    [InlineData("a.7z", 1, false)]
+    [InlineData("a.zip", 6, false)]
+    // gzip, xz, bzip2, zstd saklayamaz: 0 en hızlı seviyedir, tahmin de sıkıştırılmış boyut vermeli.
+    [InlineData("a.tar.gz", 0, false)]
+    [InlineData("a.tar.xz", 0, false)]
+    [InlineData("a.tar.zst", 0, false)]
+    [InlineData("a.txt.bz2", 0, false)]
+    public void LevelZero_StoresOnlyWhereFormatCanStore(string target, int level, bool stores)
+    {
+        var preset = CompressionPreset.ForPath(target) with { Level = level };
+        Assert.Equal(stores, preset.Stores);
+        var estimate = CompressionEstimator.Estimate(Mixed, preset);
+        if (stores)
+            Assert.InRange(estimate.Ratio, 0.99, 1.01);
+        else
+            Assert.True(estimate.Ratio < 0.99, $"{target} seviye {level}: oran {estimate.Ratio:F2}");
+    }
 }
 
 public class LazyFileStreamTests
