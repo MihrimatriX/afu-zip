@@ -306,6 +306,16 @@
     .feature dd { margin: 0; color: var(--muted); max-width: 64ch; }
     .feature dd strong { color: var(--ink); font-weight: 600; }
 
+    /* Ekran görüntüleri: CI'da uygulamanın kendisinden alınır (tools/screenshots.ps1). */
+    .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
+    .shots figure { margin: 0; }
+    .shots img {
+      display: block; width: 100%; height: auto; aspect-ratio: 1280 / 820; object-fit: contain;
+      background: #FFFFFF; border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 30px 60px -40px rgba(24, 33, 43, 0.45);
+    }
+    .shots figcaption { margin-top: 10px; color: var(--muted); font-size: 0.95rem; }
+
     /* Amaç seçici */
     .picker {
       display: grid;
@@ -395,6 +405,7 @@
       .hero-top { grid-template-columns: 1fr; gap: 24px; padding-top: 20px; }
       .feature { grid-template-columns: 1fr; gap: 6px; }
       .picker { grid-template-columns: 1fr; }
+      .shots { grid-template-columns: 1fr; }
       .picker fieldset { border-right: 0; border-bottom: 1px solid var(--line); }
     }
 
@@ -425,6 +436,7 @@
     </a>
     <nav aria-label="Sayfa içi">
       <a href="#ozellikler">Özellikler</a>
+      <a href="#ekran">Ekran görüntüleri</a>
       <a href="#sikistirma">Sıkıştırma</a>
       <a href="#derle">Derleme</a>
       <a href="#yol-haritasi">Yol haritası</a>
@@ -448,7 +460,7 @@
             </a>
             <a class="button secondary" href="https://github.com/MihrimatriX/afu-zip">Kaynak kodu</a>
           </div>
-          <p class="status">Geliştirme sürümü, v0.7. Kurulum programı yönetici izni istemez; taşınabilir zip de var. Windows 11, x64 veya ARM64.</p>
+          <p class="status">Geliştirme sürümü, v0.7. Kurulum programı yönetici izni istemez; taşınabilir zip de var. 7-Zip motoru içinde, ayrıca bir şey kurmanız gerekmez. Windows 11, x64 veya ARM64.</p>
         </div>
       </div>
 
@@ -550,6 +562,31 @@
       </div>
     </section>
 
+    <section id="ekran">
+      <div class="wrap">
+        <h2>Ekranda ne var</h2>
+        <p class="intro">Görüntüler uygulamanın kendisinden; her değişiklikte CI'da yeniden alınır.</p>
+        <div class="shots">
+          <figure>
+            <img src="assets/screens/arsiv-acik.png" width="1280" height="820" loading="lazy" alt="AFU Zip penceresinde açık proje.7z arşivi: klasörler ve dosyalar, boyut ve tarih sütunlarıyla">
+            <figcaption>Arşiv sekmesi: tek satırlık komut çubuğu, liste ve hiçbir şey daha.</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/screens/arsiv-koyu.png" width="1280" height="820" loading="lazy" alt="Koyu temada AFU Zip: solda klasör ağacı, sağda yöntem ve boyut sütunlarıyla dosya listesi">
+            <figcaption>Koyu tema ve klasör ağacı; pencere genişledikçe sütunlar açılır.</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/screens/olustur.png" width="1280" height="820" loading="lazy" alt="Arşiv oluştur penceresi: Hızlı, Dengeli, Maksimum, Paylaşım ve Geliştirici amaçları">
+            <figcaption>Arşiv oluştururken codec değil amaç seçilir.</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/screens/explorer-menu.png" width="540" height="526" loading="lazy" alt="Windows 11 Explorer sağ tık menüsünde AFU Zip alt menüsü: Buraya çıkar, klasöre çıkar, Test et, 7z ve zip olarak sıkıştır">
+            <figcaption>Explorer sağ tık menüsü: çıkar, test et, sıkıştır.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
     <section id="sikistirma">
       <div class="wrap">
         <h2>Codec değil, amaç seçin</h2>
@@ -565,7 +602,7 @@
             <label class="opt"><input type="radio" name="preset" value="balanced" checked><span class="p-name">Dengeli</span><span class="p-when">Kararsızsanız bu</span></label>
             <label class="opt"><input type="radio" name="preset" value="max"><span class="p-name">Maksimum</span><span class="p-when">Arşivleme ve dağıtım</span></label>
             <label class="opt"><input type="radio" name="preset" value="share"><span class="p-name">Paylaşım</span><span class="p-when">Karşı tarafın ne kullandığını bilmiyorsanız</span></label>
-            <label class="opt"><input type="radio" name="preset" value="dev"><span class="p-name">Geliştirici</span><span class="p-when">Linux, CI ve paket dosyaları</span></label>
+            <label class="opt"><input type="radio" name="preset" value="dev"><span class="p-name">Geliştirici</span><span class="p-when">Linux, CI ve paket dosyaları (7-Zip ZS kuruluysa)</span></label>
           </fieldset>
 
           <div class="estimate" aria-live="polite">
@@ -594,9 +631,9 @@
             <div>
               <h3>Araçları kurun</h3>
               <p>
-                Windows 11 (x64 veya ARM64), <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 SDK</a>
-                ve <a href="https://www.7-zip.org/">7-Zip</a>.
-                Zstandard için <a href="https://github.com/mcmilk/7-Zip-zstd">7-Zip ZS</a> önerilir; AFU Zip ikisini de kendisi bulur.
+                Windows 11 (x64 veya ARM64) ve <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 SDK</a>.
+                Arşiv motorunu (7z.dll) <code>tools/fetch-engine.ps1</code> resmî 7-Zip paketinden indirir; kurulu bir
+                <a href="https://www.7-zip.org/">7-Zip</a> ya da <a href="https://github.com/mcmilk/7-Zip-zstd">7-Zip ZS</a> varsa AFU Zip onu da bulur.
               </p>
             </div>
           </li>
@@ -645,7 +682,8 @@ dotnet run --project src/AfuZip.Cli -- a yedek.7z Belgeler -m max  <span class="
         Hata bildirimi ve öneriler için <a href="https://github.com/MihrimatriX/afu-zip/issues">GitHub Issues</a>.
       </p>
       <p>
-        7z.dll uygulamayla dağıtılmaz; bilgisayarınızdaki 7-Zip kurulumundan yüklenir (GNU LGPL). RAR arşivleri unRAR lisansı gereği yalnızca okunur.
+        Arşiv motoru 7-Zip'in değiştirilmemiş 7z.dll'idir ve uygulamayla birlikte gelir (GNU LGPL; lisans metni program
+        klasöründeki 7-Zip-License.txt, kaynak kodu <a href="https://www.7-zip.org/">7-zip.org</a>). RAR arşivleri unRAR lisansı gereği yalnızca okunur.
       </p>
     </div>
   </footer>
@@ -675,7 +713,7 @@ dotnet run --project src/AfuZip.Cli -- a yedek.7z Belgeler -m max  <span class="
     // Amaç seçici: 2,4 GB'lık örnek proje için tahminler.
     const source = 2.4;
     const presets = {
-      fast: { fmt: '7z', detail: 'Zstandard, seviye 3', size: 1.31, time: 'yaklaşık 9 sn', open: '7-Zip ZS, NanaZip, AFU Zip' },
+      fast: { fmt: '7z', detail: 'LZMA2, seviye 3', size: 1.21, time: 'yaklaşık 20 sn', open: '7-Zip, NanaZip, WinRAR' },
       balanced: { fmt: '7z', detail: 'LZMA2, seviye 5, solid', size: 1.12, time: 'yaklaşık 48 sn', open: '7-Zip, NanaZip, WinRAR' },
       max: { fmt: '7z', detail: 'LZMA2, seviye 9, solid, exe filtresi', size: 1.04, time: 'yaklaşık 2 dk 10 sn', open: '7-Zip, NanaZip, WinRAR' },
       share: { fmt: 'ZIP', detail: 'Deflate, seviye 6', size: 1.38, time: 'yaklaşık 35 sn', open: 'Her sistem, ek program gerekmez' },

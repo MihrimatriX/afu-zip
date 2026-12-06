@@ -170,7 +170,7 @@
                 <Image x:Name="AboutIcon" Width="24" Height="24" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="VersionText" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="MIT lisanslı, açık kaynak. 7z.dll kurulu 7-Zip'ten yüklenir (GNU LGPL)." Style="{StaticResource CardText}" />
+                    <TextBlock Text="MIT lisanslı, açık kaynak. Arşiv motoru 7-Zip'in 7z.dll'idir (GNU LGPL), uygulamayla birlikte gelir." Style="{StaticResource CardText}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <HyperlinkButton Content="GitHub" NavigateUri="https://github.com/MihrimatriX/afu-zip" />

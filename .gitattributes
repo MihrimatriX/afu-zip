@@ -1,0 +1,2 @@
+# Depoda ve çalışma kopyasında her metin dosyası LF; Git ikilileri (png, ico, pfx) kendisi tanır.
+* text=auto eol=lf

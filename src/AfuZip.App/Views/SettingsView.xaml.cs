@@ -83,8 +83,8 @@ public sealed partial class SettingsView : UserControl
         }
         else
         {
-            EngineTitle.Text = "7-Zip bulunamadı";
-            EngineText.Text = "Yalnızca zip, tar ve tar.gz açılıp oluşturulabilir. 7z, RAR, ISO ve diğerleri için 7-Zip veya 7-Zip ZS kurun.";
+            EngineTitle.Text = "Arşiv motoru bulunamadı";
+            EngineText.Text = "7z.dll eksik: yalnızca zip, tar ve tar.gz açılıp oluşturulabilir. AFU Zip'i yeniden kurun ya da 7-Zip veya 7-Zip ZS kurun.";
             EngineFolderButton.IsEnabled = false;
         }
     }

@@ -1,7 +1,7 @@
 name: pages
 
-# Site kaynağı main dalındaki docs/ klasörüdür; GitHub Pages gh-pages dalından yayınlar.
-# docs/ her değiştiğinde klasörün geçmişi gh-pages dalına aktarılır.
+# Tanıtım sitesi: main dalındaki docs/ klasörü olduğu gibi GitHub Pages'e yüklenir (derleme adımı yok).
+# Depo ayarı: Settings → Pages → Source: "GitHub Actions".
 on:
   push:
     branches: [main]
@@ -11,23 +11,24 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
         with:
-          fetch-depth: 0
-
-      - name: docs klasörünü gh-pages dalına aktar
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git subtree split --prefix docs -b site
-          git push --force origin site:gh-pages
+          path: docs
+      - id: deployment
+        uses: actions/deploy-pages@v5

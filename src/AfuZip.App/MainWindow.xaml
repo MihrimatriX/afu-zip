@@ -131,8 +131,8 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel MaxWidth="880" Padding="24,8,24,0" Spacing="8">
-                    <InfoBar x:Name="EngineWarning" IsClosable="True" Severity="Warning" Title="7-Zip bulunamadı"
-                             Message="Yalnızca zip, tar ve tar.gz açılabilir. 7z, RAR, ISO ve diğer biçimler için 7-Zip veya 7-Zip ZS kurun.">
+                    <InfoBar x:Name="EngineWarning" IsClosable="True" Severity="Warning" Title="Arşiv motoru bulunamadı"
+                             Message="7z.dll eksik: yalnızca zip, tar ve tar.gz açılabilir. AFU Zip'i yeniden kurun ya da 7-Zip veya 7-Zip ZS kurun.">
                         <InfoBar.ActionButton>
                             <HyperlinkButton Content="7-Zip ZS'yi indir" NavigateUri="https://github.com/mcmilk/7-Zip-zstd/releases/latest" />
                         </InfoBar.ActionButton>

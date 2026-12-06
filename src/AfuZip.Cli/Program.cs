@@ -253,7 +253,7 @@ add.SetAction(async (result, ct) =>
     var needed = Capability.Write | (password is null ? Capability.None : Capability.Encrypt);
     var engine = new EngineRouter([sevenZip, managed]).Resolve(preset.Format, needed);
     if (volume is not null && engine != sevenZip)
-        throw new NotSupportedException("Ciltlere bölme 7z.dll gerektirir (7-Zip kurun veya AFUZIP_7Z_DLL ayarlayın).");
+        throw new NotSupportedException("Ciltlere bölme 7z.dll gerektirir (AFU Zip'i yeniden kurun, 7-Zip kurun veya AFUZIP_7Z_DLL ayarlayın).");
     var request = new CreateRequest(target.FullName, sources, preset, password, result.GetValue(headersOpt), volume, result.GetValue(threadsOpt));
     await engine.CreateAsync(request, ConsoleProgress(), ct);
     EndProgressLine();
@@ -300,7 +300,7 @@ rename.SetAction(async (result, ct) =>
 });
 
 SevenZipEngine RequireSevenZip() =>
-    sevenZip.IsAvailable ? sevenZip : throw new NotSupportedException("Arşiv düzenleme 7z.dll gerektirir (7-Zip kurun veya AFUZIP_7Z_DLL ayarlayın).");
+    sevenZip.IsAvailable ? sevenZip : throw new NotSupportedException("Arşiv düzenleme 7z.dll gerektirir (AFU Zip'i yeniden kurun, 7-Zip kurun veya AFUZIP_7Z_DLL ayarlayın).");
 
 async Task CommitUpdateAsync(string archive, ArchiveUpdate update, ParseResult result, CancellationToken ct)
 {

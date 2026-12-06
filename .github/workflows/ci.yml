@@ -20,6 +20,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Testler ve uygulama, dağıtılan pakettekiyle aynı 7z.dll'i kullanır (imajdaki 7-Zip kurulumunu değil).
+      - name: 7-Zip motoru
+        shell: pwsh
+        run: |
+          ./tools/fetch-engine.ps1 -Platform x64 -Out "$env:RUNNER_TEMP/engine"
+          "AFUZIP_7Z_DLL=$env:RUNNER_TEMP\engine\7z.dll" >> $env:GITHUB_ENV
+
       - name: Testler (7-Zip motoru dahil)
         run: dotnet test --project tests/AfuZip.Tests -c Release
 
@@ -144,6 +151,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $bin = (Get-ChildItem src/AfuZip.App/bin/x64/Release -Recurse -Filter AfuZip.exe | Select-Object -First 1).DirectoryName
+          Copy-Item "$env:RUNNER_TEMP/engine/*" $bin
           & $iscc /Q /DAppVersion=0.0.1 /DArch=x64 "/DSourceDir=$bin" installer/AfuZip.iss
           if ($LASTEXITCODE) { throw "Kurulum programı derlenemedi" }
           Get-ChildItem artifacts/*.exe | Format-Table Name, Length
@@ -156,7 +164,7 @@ jobs:
           $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Kurulum çıkış kodu $($p.ExitCode)" }
           $app = Join-Path $env:LOCALAPPDATA 'Programs\AFU Zip'
-          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', 'unins000.exe') {
+          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "Kurulumda eksik: $f" }
           }
           $handler = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\*\shell\AfuZip').ExplorerCommandHandler

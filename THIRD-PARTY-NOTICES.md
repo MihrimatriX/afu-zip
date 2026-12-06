@@ -2,16 +2,16 @@
 
 AFU Zip'in kendi kodu [MIT lisansı](LICENSE) ile dağıtılır. Aşağıdaki bileşenler kendi lisanslarıyla gelir.
 
-## Uygulamayla dağıtılmayan, çalışma anında yüklenen
+## Uygulamayla dağıtılan
+
+### 7-Zip motoru
 
 | Bileşen | Lisans | Not |
 | --- | --- | --- |
-| [7-Zip](https://www.7-zip.org/) (`7z.dll`) | GNU LGPL 2.1 veya sonrası, BSD 3-clause, unRAR kısıtı | Depoda ve derleme çıktısında yer almaz. Kullanıcının kurduğu 7-Zip veya [7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd) klasöründen dinamik olarak yüklenir, bu yüzden LGPL'nin "kütüphaneyle bağlanan eser" hükmü kapsamındadır. |
+| [7-Zip](https://www.7-zip.org/) 26.06 (`7z.dll`) | GNU LGPL 2.1 veya sonrası, BSD 3-clause, unRAR kısıtı | Resmî paketten (`github.com/ip7z/7zip`, SHA-256 `tools/fetch-engine.ps1`'de sabit) değiştirilmeden alınır ve ayrı bir DLL olarak dinamik yüklenir; kullanıcı onu başka bir 7z.dll ile değiştirebilir. Lisans metni paketle birlikte `7-Zip-License.txt` olarak gelir; kaynak kodu [7-zip.org](https://www.7-zip.org/download.html) ve [ip7z/7zip](https://github.com/ip7z/7zip) adreslerindedir. Depoda yer almaz. |
 | unRAR kodu (7-Zip içinde) | unRAR lisansı | RAR arşivleri yalnızca okunur. unRAR lisansı, kodun RAR sıkıştırma algoritmasını yeniden oluşturmak için kullanılmasını yasaklar; AFU Zip RAR oluşturmaz. |
 
-İleride bir kurulum paketi `7z.dll`'yi içerirse, LGPL gereği 7-Zip'in lisans metni ve kaynak kodunun nereden alınacağı paketle birlikte verilecek.
-
-## Uygulamayla dağıtılan
+Bilgisayarda [7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd) kuruluysa onun 7z.dll'i de kullanılabilir; o kopya AFU Zip ile dağıtılmaz.
 
 ### .NET paketleri
 

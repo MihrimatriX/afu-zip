@@ -1,0 +1,14 @@
+name: Öneri
+description: Yeni bir özellik ya da iyileştirme
+labels: [öneri]
+body:
+  - type: textarea
+    id: sorun
+    attributes:
+      label: Hangi sorunu çözüyor?
+    validations:
+      required: true
+  - type: textarea
+    id: cozum
+    attributes:
+      label: Önerdiğiniz çözüm

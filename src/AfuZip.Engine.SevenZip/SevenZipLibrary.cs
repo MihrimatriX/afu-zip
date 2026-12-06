@@ -55,7 +55,7 @@ public sealed unsafe class SevenZipLibrary : IDisposable
     /// <summary>Bu 7z.dll'in sıkıştırabildiği yöntemler (LZMA2, Deflate, PPMD; 7-Zip ZS'de ZSTD...).</summary>
     public IReadOnlySet<string> EncoderMethods { get; }
 
-    /// <summary>Aranan konumlar: açık yol, AFUZIP_7Z_DLL ortam değişkeni, uygulama klasörü, 7-Zip ZS ve 7-Zip kurulumları.</summary>
+    /// <summary>Aranan konumlar: açık yol, AFUZIP_7Z_DLL ortam değişkeni, 7-Zip ZS kurulumu, uygulama klasörü, 7-Zip kurulumu.</summary>
     public static IEnumerable<string> CandidatePaths(string? explicitPath = null)
     {
         if (!string.IsNullOrWhiteSpace(explicitPath))
@@ -63,14 +63,16 @@ public sealed unsafe class SevenZipLibrary : IDisposable
         if (Environment.GetEnvironmentVariable("AFUZIP_7Z_DLL") is { Length: > 0 } fromEnv)
             yield return fromEnv;
 
-        yield return System.IO.Path.Combine(AppContext.BaseDirectory, "7z.dll");
-
+        // 7-Zip ZS kuruluysa önce o: paketteki resmî DLL'in yapamadığı ZSTD/Brotli/LZ4'ü ekler. Düz 7-Zip paketteki
+        // DLL'e bir şey katmaz; yalnızca paket eksikse kullanılır. Program Files'a yalnızca yönetici yazabilir.
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (programFiles.Length > 0)
-        {
             yield return System.IO.Path.Combine(programFiles, "7-Zip-Zstandard", "7z.dll");
+
+        yield return System.IO.Path.Combine(AppContext.BaseDirectory, "7z.dll");
+
+        if (programFiles.Length > 0)
             yield return System.IO.Path.Combine(programFiles, "7-Zip", "7z.dll");
-        }
     }
 
     public static SevenZipLibrary? TryLoad(string? explicitPath = null)

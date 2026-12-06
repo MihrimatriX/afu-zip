@@ -1,0 +1,39 @@
+name: Hata bildirimi
+description: AFU Zip beklendiği gibi çalışmıyor
+labels: [hata]
+body:
+  - type: textarea
+    id: ne-oldu
+    attributes:
+      label: Ne oldu?
+      description: Ne yaptınız, ne bekliyordunuz, ne oldu?
+    validations:
+      required: true
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: Tekrarlama adımları
+      description: Mümkünse sorunu tetikleyen arşivin türünü ve boyutunu da yazın (gizli bilgi içermiyorsa ekleyebilirsiniz).
+  - type: input
+    id: surum
+    attributes:
+      label: AFU Zip sürümü
+      placeholder: "0.7.0 (Ayarlar → Hakkında)"
+    validations:
+      required: true
+  - type: dropdown
+    id: kurulum
+    attributes:
+      label: Kurulum
+      options: [Kurulum programı, Taşınabilir zip, Kaynaktan derleme]
+  - type: input
+    id: windows
+    attributes:
+      label: Windows sürümü ve işlemci
+      placeholder: "Windows 11 24H2, x64"
+  - type: textarea
+    id: gunluk
+    attributes:
+      label: Hata günlüğü
+      description: "%LOCALAPPDATA%\AfuZip\logs\afuzip.log dosyasının ilgili kısmı."
+      render: text

@@ -19,7 +19,7 @@ public class SevenZipEngineTests
     private static void RequireSevenZip()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "7z.dll yalnızca Windows'ta yüklenir.");
-        Assert.SkipUnless(Engine.IsAvailable, "7z.dll bulunamadı (7-Zip kurun veya AFUZIP_7Z_DLL ayarlayın).");
+        Assert.SkipUnless(Engine.IsAvailable, "7z.dll bulunamadı (tools/fetch-engine.ps1 ile indirip AFUZIP_7Z_DLL ayarlayın).");
     }
 
     [Fact]

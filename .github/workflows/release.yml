@@ -69,10 +69,15 @@ jobs:
           $version = '${{ needs.version.outputs.tag }}'.TrimStart('v')
           ./tools/build-shell.ps1 -Platform ${{ matrix.platform }} -Out publish/AfuZip -Version $version
 
+      # Arşiv motoru pakete dahil: kullanıcının 7-Zip kurmasına gerek yok.
+      - name: 7-Zip motoru
+        shell: pwsh
+        run: ./tools/fetch-engine.ps1 -Platform ${{ matrix.platform }} -Out publish/AfuZip
+
       - name: Paketi denetle ve sıkıştır
         shell: pwsh
         run: |
-          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', 'Assets/AfuZip.ico') {
+          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7-Zip-License.txt', 'Assets/AfuZip.ico') {
             if (-not (Test-Path "publish/AfuZip/$f")) { throw "Pakette eksik: $f" }
           }
           Compress-Archive -Path publish/AfuZip -DestinationPath "AfuZip-${{ needs.version.outputs.tag }}-${{ matrix.rid }}.zip"
@@ -120,7 +125,7 @@ jobs:
           "Ekle" düğmesi ya da **Ayarlar → Explorer sağ tık menüsü**.
 
           - **x64**: çoğu bilgisayar. **ARM64**: Snapdragon işlemcili Windows bilgisayarlar.
-          - 7z, RAR ve diğer biçimler için bilgisayarınızda [7-Zip](https://www.7-zip.org/) (ya da Zstandard için [7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd)) kurulu olmalı; yoksa yalnızca zip, tar ve gzip açılır.
+          - 7-Zip motoru (`7z.dll`, GNU LGPL) pakete dahildir; ayrıca 7-Zip kurmanız gerekmez.
           - Windows 11'de menü şimdilik "Daha fazla seçenek göster" altında (7-Zip gibi). Üstteki yeni menü imzalı
             sürümle gelecek.
           - Windows SmartScreen imzasız olduğu için uyarabilir: "Ek bilgi → Yine de çalıştır".
