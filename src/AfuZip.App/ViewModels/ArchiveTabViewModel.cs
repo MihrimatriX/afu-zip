@@ -280,7 +280,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
     public bool HasArchive => _levels.Count > 0;
 
     /// <summary>Arşivin yanına akıllı çıkarır: tek kök klasör varsa doğrudan, yoksa arşiv adıyla klasöre.</summary>
-    public ArchiveTask? ExtractHere(ExtractScope scope)
+    public ShellJob? ExtractHere(ExtractScope scope)
     {
         if (!HasArchive)
             return null;
@@ -292,31 +292,32 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         return Extract(indices, destination);
     }
 
-    public ArchiveTask? ExtractTo(ExtractScope scope, string destination) =>
+    public ShellJob? ExtractTo(ExtractScope scope, string destination) =>
         HasArchive ? Extract(ResolveScope(scope).Indices, destination) : null;
 
-    public ArchiveTask? Test()
+    public ShellJob? Test()
     {
         if (!HasArchive)
             return null;
         var level = Current;
-        return Track(tasks.Enqueue($"Test: {level.Label}", async (progress, ct) =>
+        var task = Track(tasks.Enqueue($"Test: {level.Label}", async (progress, ct) =>
         {
             var result = await WithTaskReaderAsync(level, reader => reader.TestAsync(null, progress, ct), ct);
-            return result.Success
-                ? result.ToString()
-                : $"{result} İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}";
+            if (!result.Success)
+                throw new InvalidDataException($"{result} İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}");
+            return result.ToString();
         }));
+        return new ShellJob { Task = task, Subject = level.Label, Verb = "test edildi", Notify = false };
     }
 
-    private ArchiveTask Extract(IReadOnlyList<int>? indices, string destination)
+    private ShellJob Extract(IReadOnlyList<int>? indices, string destination)
     {
         var level = Current;
         var title = indices is null ? $"Çıkar: {level.Label}" : $"Çıkar: {indices.Count:N0} öğe ({level.Label})";
         // İndeksler değil yollar saklanır: görev sırada beklerken arşiv düzenlenirse (silme indeksleri kaydırır)
         // görev çalıştığı andaki dosyada doğru girdileri bulur.
         var paths = indices?.Select(i => level.Reader.Entries[i].Path).ToHashSet(StringComparer.Ordinal);
-        return Track(tasks.Enqueue(title, async (progress, ct) =>
+        var task = Track(tasks.Enqueue(title, async (progress, ct) =>
         {
             var options = new ExtractionOptions(destination) { Passwords = passwords };
             var result = await WithTaskReaderAsync(level, reader =>
@@ -333,10 +334,12 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
             var summary = $"{result} → {destination}";
             if (result.Blocked.Count > 0)
                 summary += $" Engellenen: {result.Blocked[0].EntryPath} ({result.Blocked[0].Reason})";
+            // Bazı dosyalar çıkarılamadıysa görev başarısız sayılır: ilerleme penceresi açık kalır ve hatayı gösterir.
             if (result.Failed.Count > 0)
-                summary += $" İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}";
+                throw new IOException($"{summary} İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}");
             return summary;
         }));
+        return new ShellJob { Task = task, Subject = level.Label, Verb = "çıkarıldı", RevealPath = destination, Notify = false };
     }
 
     /// <summary>
@@ -742,6 +745,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
             Items.Add(new EntryItem(item));
         _selection = [];
         OnPropertyChanged(nameof(HasSelection));
+        UpdateSelectionStatus();
         NotifyListState();
     }
 
@@ -779,7 +783,11 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
     private void UpdateSelectionStatus()
     {
         if (_selection.Count == 0)
+        {
+            if (!IsSearching)
+                Status = $"{Items.Count:N0} öğe";
             return;
+        }
         var size = _selection.Sum(s => s.Item.Size);
         Status = $"{_selection.Count:N0} öğe seçili · {ByteSize.Format(size)}";
     }

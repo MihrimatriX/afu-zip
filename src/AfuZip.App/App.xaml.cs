@@ -206,6 +206,9 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Ana pencereden başlayan uzun işler (arşiv oluşturma) da ilerleme penceresinde görünür.</summary>
+    internal static void ShowJob(ShellJob job) => ((App)Current).StartJob(job);
+
     private void StartJob(ShellJob job)
     {
         if (_progress is null)

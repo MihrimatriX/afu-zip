@@ -58,23 +58,30 @@ public sealed partial class ArchiveView : UserControl
 
     // --- Çıkarma ve test -------------------------------------------------------------------------
 
-    private void OnExtractHere(object sender, RoutedEventArgs e) => ViewModel.ExtractHere(ExtractScope.All);
+    /// <summary>Uzun işler (çıkarma, test, ekleme) ilerleme penceresinde görünür; silme/yeniden adlandırma anlıktır, açmaz.</summary>
+    private static void Show(ShellJob? job)
+    {
+        if (job is not null)
+            App.ShowJob(job);
+    }
 
-    private void OnExtractSelectionHere(object sender, RoutedEventArgs e) => ViewModel.ExtractHere(ExtractScope.Selection);
+    private void OnExtractHere(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(ExtractScope.All));
+
+    private void OnExtractSelectionHere(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(ExtractScope.Selection));
 
     private async void OnExtractSelectionTo(object sender, RoutedEventArgs e)
     {
         if (await PickFolderAsync() is { } folder)
-            ViewModel.ExtractTo(ExtractScope.Selection, folder);
+            Show(ViewModel.ExtractTo(ExtractScope.Selection, folder));
     }
 
     private async void OnExtractAllTo(object sender, RoutedEventArgs e)
     {
         if (await PickFolderAsync() is { } folder)
-            ViewModel.ExtractTo(ExtractScope.All, folder);
+            Show(ViewModel.ExtractTo(ExtractScope.All, folder));
     }
 
-    private void OnTest(object sender, RoutedEventArgs e) => ViewModel.Test();
+    private void OnTest(object sender, RoutedEventArgs e) => Show(ViewModel.Test());
 
     private async Task<string?> PickFolderAsync()
     {
@@ -251,7 +258,7 @@ public sealed partial class ArchiveView : UserControl
                 return;
         }
 
-        ViewModel.Add(paths, policy);
+        Show(new ShellJob { Task = ViewModel.Add(paths, policy), Subject = ViewModel.Title, Verb = "güncellendi", Notify = false });
     }
 
     private async void OnDelete(object sender, RoutedEventArgs e) => await ConfirmDeleteAsync();
@@ -563,7 +570,7 @@ public sealed partial class ArchiveView : UserControl
     private void OnExtractHereAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        ViewModel.ExtractHere(ViewModel.HasSelection ? ExtractScope.Selection : ExtractScope.All);
+        Show(ViewModel.ExtractHere(ViewModel.HasSelection ? ExtractScope.Selection : ExtractScope.All));
     }
 
     private async void OnUpAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

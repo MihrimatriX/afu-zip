@@ -62,14 +62,26 @@ public sealed partial class ProgressWindow : Window
         UpdateSummary();
         switch (job.Task.State)
         {
-            case ArchiveTaskState.Completed:
+            case ArchiveTaskState.Completed when job.Notify:
                 Notifications.Show($"{job.Subject} {job.Verb}", job.Task.Message ?? "", job.RevealPath);
                 break;
-            case ArchiveTaskState.Failed:
+            case ArchiveTaskState.Failed when job.Notify:
                 Notifications.Show($"{job.Subject}: işlem başarısız", job.Task.Message ?? "", isError: true);
+                break;
+            case ArchiveTaskState.Completed or ArchiveTaskState.Failed:
                 break;
             default:
                 return;
+        }
+
+        // Hata gözden kaçmasın: pencere (arkada ya da simge durumundaysa) öne gelir ve kutuya yer açar.
+        if (job.IsFailed)
+        {
+            Resize();
+            if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+                presenter.Restore();
+            Activate();
+            return;
         }
 
         // Hepsi başarıyla bittiyse kısa bir an %100'ü gösterip kapan; arada yeni iş gelirse açık kal.
@@ -157,7 +169,7 @@ public sealed partial class ProgressWindow : Window
     {
         var scale = GetDpiForWindow(Handle) / 96.0;
         // Parola diyaloğu da bu pencerede açılır; tek işte bile ona yetecek yükseklik.
-        var height = Math.Max(320, 120 + 104 * Math.Clamp(Jobs.Count, 1, 4));
+        var height = Math.Max(320, 120 + 104 * Math.Clamp(Jobs.Count, 1, 4) + 96 * Math.Min(Jobs.Count(j => j.IsFailed), 2));
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(WindowWidth * scale), (int)(height * scale)));
     }
 

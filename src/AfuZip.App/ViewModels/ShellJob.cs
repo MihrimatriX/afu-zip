@@ -29,12 +29,21 @@ public sealed class ShellJob : ObservableObject
 
     public string Verb { get; internal init; } = "";
 
+    /// <summary>Bitince Windows bildirimi gösterilsin mi; ana pencereden başlayan işleri pencere kendisi duyurur.</summary>
+    public bool Notify { get; internal init; } = true;
+
     public bool CanReveal => Task.State == ArchiveTaskState.Completed && RevealPath is { } path && (Directory.Exists(path) || File.Exists(path));
+
+    public bool IsFailed => Task.State == ArchiveTaskState.Failed;
+    public bool IsNotFailed => !IsFailed;
 
     private void OnTaskChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ArchiveTask.State))
-            OnPropertyChanged(nameof(CanReveal));
+        if (e.PropertyName != nameof(ArchiveTask.State))
+            return;
+        OnPropertyChanged(nameof(CanReveal));
+        OnPropertyChanged(nameof(IsFailed));
+        OnPropertyChanged(nameof(IsNotFailed));
     }
 }
 

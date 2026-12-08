@@ -40,7 +40,14 @@
                                          Visibility="{x:Bind Task.IsActive, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Task.StatusText, Mode=OneWay}" TextWrapping="Wrap" MaxLines="3"
                                        Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Visibility="{x:Bind IsNotFailed, Mode=OneWay}" />
+                            <!-- Hata: kırmızı kutuda tam metin (seçilip kopyalanabilir); pencere kendiliğinden kapanmaz -->
+                            <InfoBar Severity="Error" IsClosable="False" IsOpen="{x:Bind IsFailed, Mode=OneWay}"
+                                     Title="İşlem başarısız">
+                                <TextBlock Text="{x:Bind Task.Message, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                           Margin="0,0,0,12" />
+                            </InfoBar>
                             <HyperlinkButton Padding="0" Content="Klasörü aç" Click="OnReveal" Tag="{x:Bind}"
                                              Visibility="{x:Bind CanReveal, Mode=OneWay}" />
                         </StackPanel>

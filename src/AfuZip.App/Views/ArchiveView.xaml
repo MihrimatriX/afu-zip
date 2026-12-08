@@ -43,9 +43,10 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Tek satır: ↓ + 🗑 ✓ │ konum │ 🔍 ⋯ -->
+        <!-- Tek satır: Çıkar Ekle Sil Test │ konum │ 🔍 ⋯ -->
         <Grid Padding="4,0,4,0" Height="44" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -54,9 +55,9 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <CommandBar Background="Transparent" DefaultLabelPosition="Collapsed" IsDynamicOverflowEnabled="False"
+            <CommandBar Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="False"
                         OverflowButtonVisibility="Collapsed" VerticalAlignment="Center">
-                <AppBarButton Icon="Download" Label="Çıkar" Width="44" ToolTipService.ToolTip="Çıkar"
+                <AppBarButton Icon="Download" Label="Çıkar" ToolTipService.ToolTip="Çıkar"
                               IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}">
                     <AppBarButton.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -70,7 +71,7 @@
                         </MenuFlyout>
                     </AppBarButton.Flyout>
                 </AppBarButton>
-                <AppBarButton Icon="Add" Label="Ekle" Width="44" ToolTipService.ToolTip="Ekle (listeye sürükleyerek de olur)"
+                <AppBarButton Icon="Add" Label="Ekle" ToolTipService.ToolTip="Ekle (listeye sürükleyerek de olur)"
                               IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
                     <AppBarButton.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -79,9 +80,9 @@
                         </MenuFlyout>
                     </AppBarButton.Flyout>
                 </AppBarButton>
-                <AppBarButton Icon="Delete" Label="Sil" Width="44" Click="OnDelete" ToolTipService.ToolTip="Sil (Del)"
+                <AppBarButton Icon="Delete" Label="Sil" Click="OnDelete" ToolTipService.ToolTip="Sil (Del)"
                               IsEnabled="{x:Bind ViewModel.CanDelete, Mode=OneWay}" />
-                <AppBarButton Label="Test et" Width="44" Click="OnTest" ToolTipService.ToolTip="Test et"
+                <AppBarButton Label="Test et" Click="OnTest" ToolTipService.ToolTip="Test et"
                               IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE73E;" /></AppBarButton.Icon>
                 </AppBarButton>
@@ -245,6 +246,17 @@
                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" IsHitTestVisible="False"
                            Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsListEmpty, Mode=OneWay}" />
             </Grid>
+        </Grid>
+
+        <!-- Durum çubuğu: solda arşiv özeti, sağda seçim / arama sonucu -->
+        <Grid Grid.Row="3" Padding="16,0" Height="28" ColumnSpacing="16"
+              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{x:Bind ViewModel.Summary, Mode=OneWay}" Style="{StaticResource Secondary}" Margin="0" />
+            <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource Secondary}" Margin="0" />
         </Grid>
     </Grid>
 </UserControl>

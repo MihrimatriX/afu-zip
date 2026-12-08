@@ -361,7 +361,17 @@ public sealed partial class MainWindow : Window
     {
         var viewModel = ViewModel.NewCreateArchive(sources);
         if (await CreateArchivePanel.ShowAsync(Content.XamlRoot, () => Handle, viewModel) is { } request)
-            ViewModel.CreateArchive(request, viewModel.OpenWhenDone);
+        {
+            var task = ViewModel.CreateArchive(request, viewModel.OpenWhenDone);
+            App.ShowJob(new ShellJob
+            {
+                Task = task,
+                Subject = Path.GetFileName(request.ArchivePath),
+                Verb = "oluşturuldu",
+                RevealPath = request.ArchivePath,
+                Notify = false,
+            });
+        }
     }
 
     // --- Windows ile bütünleşme ------------------------------------------------------------------
