@@ -97,7 +97,7 @@ public class UserFlowTests
     {
         var queue = new TaskQueue();
         var declined = queue.Enqueue("a", (_, _) => throw new ArchivePasswordException("a.7z", wasProvided: false), ArchiveTaskKind.Extract);
-        var wrong = queue.Enqueue("b", (_, _) => throw new ArchivePasswordException(@"C:\gizli klasör\b.7z", wasProvided: true));
+        var wrong = queue.Enqueue("b", (_, _) => throw new ArchivePasswordException(Path.Combine("gizli klasör", "b.7z"), wasProvided: true));
         await Task.WhenAll(declined.Completion, wrong.Completion).WaitAsync(TimeSpan.FromSeconds(10), Ct);
 
         Assert.Equal(ArchiveTaskState.Canceled, declined.State);
