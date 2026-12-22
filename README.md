@@ -71,8 +71,21 @@ Derleme iki motoru da çıktıya kopyalar (`Directory.Build.targets`); motorlar 
 
 Başka bir DLL denemek için `AFUZIP_7Z_DLL` ve `AFUZIP_7Z_ZS_DLL` ortam değişkenleri kullanılır.
 
-Sürüm çıkarmak: `Directory.Build.props` içindeki `<Version>` yükseltilip main'e gönderilince `release` iş akışı kurulum
-programını ve zip paketlerini derleyip GitHub'da yayınlar. Değişiklikler: [CHANGELOG.md](CHANGELOG.md).
+### Paketler
+
+| Ne zaman | İş akışı | Sonuç |
+| --- | --- | --- |
+| Herhangi bir dala kod gönderilince | [`package`](https://github.com/MihrimatriX/afu-zip/actions/workflows/package.yml) | Testler geçerse x64 ve ARM64 için kurulum programı ve taşınabilir zip; çalışmanın sayfasında "Artifacts" altında, 30 gün (indirmek için GitHub girişi gerekir). Sürüm: `0.7.1-dev.42` |
+| `Directory.Build.props` içindeki `<Version>` yükseltilip main'e gönderilince | [`release`](https://github.com/MihrimatriX/afu-zip/actions/workflows/release.yml) | Aynı paketler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında yayınlanır |
+
+İkisi de aynı betiği kullanır; paketi kendi bilgisayarınızda da yapabilirsiniz (CMake, MSVC ve Inno Setup 6 gerekir):
+
+```powershell
+./tools/package.ps1                             # artifacts/ içine: kurulum programı ve taşınabilir zip
+./tools/package.ps1 -SkipShell -SkipInstaller   # yalnızca .NET SDK ile, Explorer eklentisiz zip
+```
+
+Değişiklikler: [CHANGELOG.md](CHANGELOG.md).
 
 ## Yapı
 
@@ -86,7 +99,7 @@ programını ve zip paketlerini derleyip GitHub'da yayınlar. Değişiklikler: [
 | `AfuZip.ShellExtension` | C++ Explorer eklentisi (`IExplorerCommand`): klasik menüde dinamik başlıklar, Windows 11 menüsü için paketli COM sunucusu |
 | `AfuZip.Tests` | xUnit v3: çoğu her platformda, 7z.dll testleri yalnızca Windows'ta |
 | `installer/` | Inno Setup kurulum programı (kullanıcı başına, `--register` / `--unregister`) |
-| `tools/` | Motor indirme, eklenti derleme ve imzalama, simge çizimi, ekran görüntüsü betikleri; Windows 11 menüsü için sparse paket bildirimi |
+| `tools/` | Paketleme, motor indirme, eklenti derleme ve imzalama, simge çizimi, ekran görüntüsü betikleri; Windows 11 menüsü için sparse paket bildirimi |
 | `docs/` | Tanıtım sitesi (GitHub Pages), kullanım kılavuzu, ölçümler ve kimlik kuralları ([KIMLIK.md](docs/KIMLIK.md)) |
 
 ## Güvenlik varsayılanları

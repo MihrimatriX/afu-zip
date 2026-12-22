@@ -17,15 +17,12 @@ on:
 permissions:
   contents: write
 
-env:
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-
 jobs:
   version:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - id: check
@@ -38,70 +35,17 @@ jobs:
             echo "$tag zaten yayınlanmış; yeni paket yok."
           else
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
             echo "Yayınlanacak: $tag"
           fi
 
+  # Testler, derleme ve kurulum denemesi package.yml'de: her gönderimdeki geliştirme paketiyle aynı yol.
   package:
     needs: version
     if: needs.version.outputs.tag != ''
-    runs-on: windows-latest
-    strategy:
-      matrix:
-        include:
-          - platform: x64
-            rid: win-x64
-          - platform: ARM64
-            rid: win-arm64
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      # Yayımlamadan önce: Directory.Build.targets motorları ve lisanslarını pakete buradan kopyalar, yoksa yayımlama durur.
-      - name: Arşiv motorları (7-Zip ve 7-Zip ZS)
-        shell: pwsh
-        run: ./tools/fetch-engine.ps1 -Platform ${{ matrix.platform }}
-
-      # .NET, Windows App SDK ve arşiv motorları pakete dahil: hedef bilgisayarda hiçbir şey kurulu olmasa da çalışır.
-      - name: Yayımla
-        run: dotnet publish src/AfuZip.App -c Release -p:Platform=${{ matrix.platform }} -r ${{ matrix.rid }} --self-contained true -o publish/AfuZip
-
-      - name: Explorer eklentisi
-        shell: pwsh
-        run: |
-          $version = '${{ needs.version.outputs.tag }}'.TrimStart('v')
-          ./tools/build-shell.ps1 -Platform ${{ matrix.platform }} -Out publish/AfuZip -Version $version
-
-      - name: Paketi denetle ve sıkıştır
-        shell: pwsh
-        run: |
-          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7z-zs.dll', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt', 'Assets/AfuZip.ico', 'Assets/Arsiv.ico', 'Assets/Fonts/BricolageGrotesque.ttf', 'Assets/Fonts/BricolageGrotesque-OFL.txt') {
-            if (-not (Test-Path "publish/AfuZip/$f")) { throw "Pakette eksik: $f" }
-          }
-          Compress-Archive -Path publish/AfuZip -DestinationPath "AfuZip-${{ needs.version.outputs.tag }}-${{ matrix.rid }}.zip"
-          Get-ChildItem *.zip | Format-Table Name, Length
-
-      - name: Kurulum programı
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          $version = '${{ needs.version.outputs.tag }}'.TrimStart('v')
-          $arch = '${{ matrix.platform }}'.ToLowerInvariant()
-          & $iscc /Q "/DAppVersion=$version" "/DArch=$arch" "/DSourceDir=$PWD\publish\AfuZip" installer/AfuZip.iss
-          if ($LASTEXITCODE) { throw "Kurulum programı derlenemedi" }
-          Move-Item artifacts/AfuZip-*-setup-*.exe .
-          Get-ChildItem *.exe | Format-Table Name, Length
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: AfuZip-${{ matrix.rid }}
-          path: |
-            AfuZip-*.zip
-            AfuZip-*-setup-*.exe
-          if-no-files-found: error
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   publish:
     needs: [version, package]
@@ -111,6 +55,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+          skip-decompress: true # taşınabilir zip açılmadan, olduğu gibi yayınlanır
 
       - name: Sürümü oluştur
         env:

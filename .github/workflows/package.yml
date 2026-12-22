@@ -1,0 +1,139 @@
+name: package
+
+# Hangi dala gönderilirse gönderilsin kod değişince denenebilir paket: testler geçerse x64 ve ARM64 için kurulum
+# programı ve taşınabilir zip, çalışmanın sayfasındaki "Artifacts" bölümüne eklenir (30 gün durur). Sürüm numarası
+# 0.7.1-dev.42 biçiminde; burası GitHub'da sürüm yayınlamaz.
+#
+# release.yml de paketlerini bu iş akışından alır: yayınlanan sürüm aynı testlerden ve aynı betikten geçer.
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - '**.md'
+      - docs/**
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Yayınlanacak sürüm (ör. 0.8.0); boşsa geliştirme sürümü
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# Aynı dala yeni gönderim gelince eskisinin paketi yarıda bırakılır; yayınlanan sürümünki bırakılmaz.
+# release'ten çağrılınca github.workflow "release" olur, iki grup birbirini durdurmaz.
+concurrency:
+  group: package-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.version }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Arşiv motorları
+        shell: pwsh
+        run: ./tools/fetch-engine.ps1 -Platform x64
+      - name: Testler
+        env:
+          AFUZIP_EXPECT_ZSTD: '1'
+        run: dotnet test --project tests/AfuZip.Tests -c Release
+
+  package:
+    needs: test
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        platform: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Sürüm
+        id: version
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $version = $env:RELEASE_VERSION
+          if (-not $version) {
+            $base = (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText
+            $version = "$base-dev.$env:GITHUB_RUN_NUMBER"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Paketle
+        shell: pwsh
+        run: ./tools/package.ps1 -Platform ${{ matrix.platform }} -Version ${{ steps.version.outputs.version }}
+
+      # İndirilecek kurulum programının kendisi: kur, sağ tık komutuyla arşiv çıkar, kaldır. (ARM64 bu makinede çalışmaz.)
+      - name: Paketi dene
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $setup = "$PWD\artifacts\AfuZip-v${{ steps.version.outputs.version }}-setup-x64.exe"
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Kurulum çıkış kodu $($p.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\AFU Zip'
+
+          $work = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\deneme\kaynak"
+          Set-Content "$work\not.txt" 'AFU Zip'
+          $archive = "$env:RUNNER_TEMP\deneme\paket.zip"
+          Compress-Archive -Path $work -DestinationPath $archive
+          $p = Start-Process -FilePath "$app\AfuZip.exe" -ArgumentList '--extract-folder', "`"$archive`"" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "Uygulama 2 dakikada kapanmadı" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\deneme\paket\kaynak\not.txt")) { throw "Çıkarılan dosya yok (çıkış kodu $($p.ExitCode))" }
+
+          $p = Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Kaldırma çıkış kodu $($p.ExitCode)" }
+          Write-Host "Kurulum, sağ tıkla çıkarma ve kaldırma çalıştı"
+
+      # archive: false → tarayıcıdan indirilen dosya zip içinde zip değil, doğrudan kurulum programı ya da paket olur.
+      - name: Kurulum programını yükle
+        id: setup
+        uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/AfuZip-v*-setup-*.exe
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Taşınabilir paketi yükle
+        id: portable
+        uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/AfuZip-v*-win-*.zip
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Özet
+        shell: pwsh
+        env:
+          SETUP_URL: ${{ steps.setup.outputs.artifact-url }}
+          PORTABLE_URL: ${{ steps.portable.outputs.artifact-url }}
+        run: |
+          $setup = Get-Item artifacts/AfuZip-v*-setup-*.exe
+          $portable = Get-Item artifacts/AfuZip-v*-win-*.zip
+          $lines = @("### AFU Zip ${{ steps.version.outputs.version }} · ${{ matrix.platform }}", '', '| Paket | Boyut | SHA-256 |', '| --- | --- | --- |')
+          foreach ($item in @($setup, $env:SETUP_URL), @($portable, $env:PORTABLE_URL)) {
+            $hash = (Get-FileHash $item[0] -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "| [$($item[0].Name)]($($item[1])) | $([math]::Round($item[0].Length / 1MB, 1)) MB | ``$hash`` |"
+          }
+          $lines >> $env:GITHUB_STEP_SUMMARY

@@ -17,6 +17,9 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
   sıkıştırırken kapanır, çıkarırken açılır. Kurallar: `docs/KIMLIK.md`.
 - "Arşiv oluştur"da her amaç kartı kendi tahmini boyutunu ve süresini gösterir.
 - Biten işin bildiriminde "Klasörü aç" ya da "Dosyayı göster" düğmesi.
+- Her kod gönderiminde otomatik paket (`package` iş akışı): testler geçerse x64 ve ARM64 kurulum programı ve taşınabilir
+  zip. x64 kurulum programı yüklenmeden önce kurulup denenir. Yayınlanan sürüm de aynı yoldan geçer; aynı paket
+  bilgisayarda `tools/package.ps1` ile yapılır.
 
 ### Değişti
 - Başlangıç ekranı: tek bırakma alanı, "Arşiv aç", "Arşiv oluştur" ve son açılanlar. **+** düğmesi bu ekrana döner.

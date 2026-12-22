@@ -1,4 +1,4 @@
-# AFU Zip Explorer eklentisini derler ve uygulama klasörüne koyar; sertifika verilirse Windows 11 yeni menüsü için
+﻿# AFU Zip Explorer eklentisini derler ve uygulama klasörüne koyar; sertifika verilirse Windows 11 yeni menüsü için
 # sparse paketi (AfuZip.ContextMenu.msix) de üretip imzalar. İmzasız paket kurulamadığı için sertifikasız
 # derlemede yalnızca DLL konur: klasik menüde dinamik başlıklar çalışır, yeni menü atlanır.
 #
@@ -17,11 +17,20 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $build = Join-Path $root "artifacts/shell-$Platform"
+
+# PATH'te yoksa Visual Studio'nun kendi CMake'i ("C++ CMake tools for Windows" bileşeni).
+$cmake = (Get-Command cmake -ErrorAction SilentlyContinue).Source
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+if (-not $cmake -and (Test-Path $vswhere)) {
+  $cmake = & $vswhere -latest -products * -find 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' | Select-Object -First 1
+}
+if (-not $cmake) { throw "CMake yok; Explorer eklentisi derlenemez. Kurun: winget install Kitware.CMake" }
+
 New-Item -ItemType Directory -Force $Out | Out-Null
 
-cmake -S (Join-Path $root 'src/AfuZip.ShellExtension') -B $build -A $Platform "-DAFUZIP_PUBLISHER=$Publisher"
+& $cmake -S (Join-Path $root 'src/AfuZip.ShellExtension') -B $build -A $Platform "-DAFUZIP_PUBLISHER=$Publisher"
 if ($LASTEXITCODE) { throw "cmake yapılandırması başarısız" }
-cmake --build $build --config Release
+& $cmake --build $build --config Release
 if ($LASTEXITCODE) { throw "Eklenti derlenemedi" }
 Copy-Item (Join-Path $build 'Release/AfuZip.ShellExtension.dll') $Out -Force
 Write-Host "Eklenti: $(Join-Path $Out 'AfuZip.ShellExtension.dll')"
