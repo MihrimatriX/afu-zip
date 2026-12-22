@@ -24,8 +24,9 @@ public sealed partial class SettingsView : UserControl
         TreeToggle.IsOn = s.ShowFolderTree;
         CompactToggle.IsOn = s.CompactRows;
         foreach (var preset in CompressionPreset.All)
-            PresetBox.Items.Add($"{preset.DisplayName}: {preset.Description}");
+            PresetBox.Items.Add(preset.DisplayName);
         PresetBox.SelectedIndex = Math.Max(0, CompressionPreset.All.ToList().FindIndex(p => p.Id == s.DefaultPreset));
+        ShowPreset();
         OpenCreatedToggle.IsOn = s.OpenArchiveWhenCreated;
         ExtractModeBox.SelectedIndex = (int)s.ExtractHere;
         RevealToggle.IsOn = s.RevealAfterExtract;
@@ -41,7 +42,10 @@ public sealed partial class SettingsView : UserControl
         TreeToggle.Toggled += (_, _) => SettingsStore.Update(x => x.ShowFolderTree = TreeToggle.IsOn);
         CompactToggle.Toggled += (_, _) => SettingsStore.Update(x => x.CompactRows = CompactToggle.IsOn);
         PresetBox.SelectionChanged += (_, _) =>
-            SettingsStore.Update(x => x.DefaultPreset = CompressionPreset.All[Math.Max(0, PresetBox.SelectedIndex)].Id, notify: false);
+        {
+            SettingsStore.Update(x => x.DefaultPreset = SelectedPreset.Id, notify: false);
+            ShowPreset();
+        };
         OpenCreatedToggle.Toggled += (_, _) => SettingsStore.Update(x => x.OpenArchiveWhenCreated = OpenCreatedToggle.IsOn, notify: false);
         ExtractModeBox.SelectionChanged += (_, _) =>
             SettingsStore.Update(x => x.ExtractHere = (ExtractHereMode)ExtractModeBox.SelectedIndex, notify: false);
@@ -70,21 +74,25 @@ public sealed partial class SettingsView : UserControl
         typeof(SettingsView).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? typeof(SettingsView).Assembly.GetName().Version?.ToString(3) ?? "";
 
+    private CompressionPreset SelectedPreset => CompressionPreset.All[Math.Max(0, PresetBox.SelectedIndex)];
+
+    private void ShowPreset() => PresetText.Text = $"Yeni arşiv penceresi bununla açılır. {SelectedPreset.Description}";
+
     private void ShowEngine()
     {
         if (_engine.LibraryPath is { } path)
         {
             var writable = _engine.Formats.Count(f => f.CanUpdate);
-            EngineTitle.Text = $"7-Zip bulundu: {_engine.Formats.Count} biçim açılır, {writable} biçimde arşiv oluşturulur";
-            EngineText.Text = path + (_engine.HasZstd
-                ? "\nZstandard ile sıkıştırma var (7-Zip ZS)."
-                : "\nZstandard ile sıkıştırma yok: \"Hızlı\" LZMA2'ye düşer, tar.zst oluşturulamaz. 7-Zip ZS kurarsanız gelir.");
+            EngineTitle.Text = $"Hazır: {_engine.Formats.Count} biçimi açar, {writable} biçimde arşiv oluşturur";
+            EngineText.Text = _engine.HasZstd
+                ? $"{path}\n{_engine.ExtendedLibraryPath}\nTüm yöntemler kullanılabilir: {string.Join(", ", CompressionMethods.For(ArchiveFormat.SevenZip, _engine.CanWrite).Select(m => m.Name))}."
+                : $"{path}\nEk motor (7z-zs.dll) eksik: Zstandard, Brotli, LZ4 ve Fast LZMA2 ile sıkıştırılamaz. AFU Zip'i yeniden kurun.";
             EngineFolderButton.IsEnabled = true;
         }
         else
         {
             EngineTitle.Text = "Arşiv motoru bulunamadı";
-            EngineText.Text = "7z.dll eksik: yalnızca zip, tar ve tar.gz açılıp oluşturulabilir. AFU Zip'i yeniden kurun ya da 7-Zip veya 7-Zip ZS kurun.";
+            EngineText.Text = "7z.dll eksik: yalnızca zip, tar ve tar.gz açılıp oluşturulabilir. AFU Zip'i yeniden kurun.";
             EngineFolderButton.IsEnabled = false;
         }
     }
@@ -100,7 +108,7 @@ public sealed partial class SettingsView : UserControl
             else
             {
                 ShellIntegration.Unregister();
-                Show(InfoBarSeverity.Success, "Explorer sağ tık menüsünden kaldırıldı.");
+                Show(InfoBarSeverity.Success, "Sağ tık menüsünden kaldırıldı.");
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)

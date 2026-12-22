@@ -191,7 +191,7 @@ internal static class SevenZipErrors
             OperationResult.UnsupportedMethod => "desteklenmeyen sıkıştırma yöntemi",
             OperationResult.DataError => "veri hatası",
             OperationResult.CrcError => "CRC hatası (dosya bozuk)",
-            OperationResult.Unavailable => "veri yok (eksik cilt?)",
+            OperationResult.Unavailable => "veri yok (eksik parça?)",
             OperationResult.UnexpectedEnd => "beklenmeyen dosya sonu",
             OperationResult.DataAfterEnd => "verinin sonrasında fazladan bayt var",
             OperationResult.IsNotArc => "arşiv değil",

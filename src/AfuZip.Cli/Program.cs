@@ -77,6 +77,9 @@ formats.SetAction(_ =>
     }
 
     Console.WriteLine($"7-zip    : {sevenZip.LibraryPath} ({sevenZip.Formats.Count} format)");
+    Console.WriteLine($"ek motor : {sevenZip.ExtendedLibraryPath ?? "yok (7z-zs.dll); Zstandard, Brotli, LZ4 ve Fast LZMA2 ile yazılamaz"}");
+    foreach (var format in new[] { ArchiveFormat.SevenZip, ArchiveFormat.Zip })
+        Console.WriteLine($"           {format.DisplayName(),-4} yöntemleri: {string.Join(", ", CompressionMethods.For(format, sevenZip.CanWrite).Select(m => m.Id))}");
     foreach (var f in sevenZip.Formats.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
         Console.WriteLine($"           {f.Name,-12} {(f.CanUpdate ? "okuma+yazma" : "okuma      ")}  {string.Join(' ', f.Extensions)}");
     return 0;
@@ -202,16 +205,26 @@ var targetArg = new Argument<FileInfo>("hedef")
     Description = "Arşiv: .7z, .zip, .tar, .tar.gz, .tar.xz, .tar.bz2, .tar.zst, .wim; tek dosya için .gz/.xz/.bz2/.zst. Varsa içine eklenir.",
 };
 var sourcesArg = new Argument<string[]>("kaynaklar") { Description = "Dosya ve klasörler", Arity = ArgumentArity.OneOrMore };
-var presetOpt = new Option<string?>("--preset", "-m") { Description = "fast, balanced, max, share, dev (verilmezse uzantıdan)" };
+var presetOpt = new Option<string?>("--preset", "-m") { Description = "fast, balanced, max, ultra, share, dev (verilmezse uzantıdan)" };
 presetOpt.AcceptOnlyFromAmong([.. CompressionPreset.All.Select(p => p.Id)]);
-var levelOpt = new Option<int?>("--level", "-x") { Description = "Sıkıştırma seviyesi: 0 (7z ve zip'te sakla) – 9 (zstd'de 1–22)" };
+var levelOpt = new Option<int?>("--level", "-x") { Description = "Sıkıştırma seviyesi: 0 (7z ve zip'te sakla) – 9 (zstd 22, brotli 11, lz4 12)" };
+var methodOpt = new Option<string?>("--method", "-mm")
+{
+    Description = $"Sıkıştırma yöntemi (biçime göre): {string.Join(", ", CompressionMethods.All.Select(m => m.Id))}",
+};
+methodOpt.AcceptOnlyFromAmong([.. CompressionMethods.All.Select(m => m.Id), "Store"]);
+var dictionaryOpt = new Option<string?>("--dictionary", "-md") { Description = "Sözlük: 64m, 1g... (LZMA ailesi ve PPMd). Veriden büyüğü ayrılmaz" };
+var wordOpt = new Option<int?>("--word", "-mfb") { Description = "Kelime boyu: LZMA ailesinde 5–273, PPMd'de derece 2–32" };
+var solidOpt = new Option<bool?>("--solid", "-ms") { Description = "7z: dosyaları tek akışta sıkıştır (true/false)" };
+var memoryOpt = new Option<string?>("--memory", "-mmem") { Description = "Bellek sınırı: 8g, 500m... (verilmezse boş belleğe göre)" };
 var headersOpt = new Option<bool>("--encrypt-headers", "-he") { Description = "7z: dosya adlarını da şifrele (parola gerekir)" };
 var volumeOpt = new Option<string?>("--volume", "-v") { Description = "Ciltlere böl: 100m, 700m, 4g" };
 var threadsOpt = new Option<int?>("--threads", "-mt") { Description = "İş parçacığı sayısı (verilmezse tüm çekirdekler)" };
 
 var add = new Command("add", "Arşiv oluşturur; arşiv varsa dosyaları içine ekler")
 {
-    targetArg, sourcesArg, presetOpt, levelOpt, passwordOpt, headersOpt, volumeOpt, threadsOpt,
+    targetArg, sourcesArg, presetOpt, methodOpt, levelOpt, dictionaryOpt, wordOpt, solidOpt, passwordOpt, headersOpt, volumeOpt, threadsOpt,
+    memoryOpt,
 };
 add.Aliases.Add("a");
 add.SetAction(async (result, ct) =>
@@ -228,16 +241,16 @@ add.SetAction(async (result, ct) =>
         var name = target.Name.ToLowerInvariant();
         if (name.EndsWith(".gz") || name.EndsWith(".tgz") || name.EndsWith(".xz") || name.EndsWith(".bz2") || name.EndsWith(".zst"))
             throw new NotSupportedException($"{target.Name} tek akışlı bir sarmalayıcı; içine eklenemez. Yeniden oluşturun.");
-        if (result.GetValue(headersOpt) || result.GetValue(threadsOpt) is not null)
-            Console.Error.WriteLine("UYARI: -he ve -mt yalnızca yeni arşiv oluştururken kullanılır; var olan arşive eklerken yok sayıldı.");
+        if (result.GetValue(headersOpt) || result.GetValue(threadsOpt) is not null || result.GetValue(memoryOpt) is not null)
+            Console.Error.WriteLine("UYARI: -he, -mt ve -mmem yalnızca yeni arşiv oluştururken kullanılır; var olan arşive eklerken yok sayıldı.");
 
         // Preset/seviye verildiyse yalnızca eklenen dosyalar için geçerli; verilmediyse arşivin biçiminin varsayılanı.
-        var custom = result.GetValue(presetOpt) is not null || result.GetValue(levelOpt) is not null;
+        var custom = new Option[] { presetOpt, methodOpt, levelOpt, dictionaryOpt, wordOpt }.Any(o => result.GetResult(o) is { Implicit: false });
         var update = new ArchiveUpdate
         {
             Add = sources,
             Password = password,
-            Preset = custom ? ResolvePreset(target.FullName, result.GetValue(presetOpt), result.GetValue(levelOpt)) : null,
+            Preset = custom ? ResolvePreset(target.FullName, result) : null,
         };
         using (var pending = await RequireSevenZip().PrepareUpdateAsync(target.FullName, update, OpenOptionsFor(result), ConsoleProgress(), ct))
         {
@@ -249,12 +262,13 @@ add.SetAction(async (result, ct) =>
         return 0;
     }
 
-    var preset = ResolvePreset(target.FullName, result.GetValue(presetOpt), result.GetValue(levelOpt));
+    var preset = ResolvePreset(target.FullName, result);
     var needed = Capability.Write | (password is null ? Capability.None : Capability.Encrypt);
     var engine = new EngineRouter([sevenZip, managed]).Resolve(preset.Format, needed);
     if (volume is not null && engine != sevenZip)
         throw new NotSupportedException("Ciltlere bölme 7z.dll gerektirir (AFU Zip'i yeniden kurun, 7-Zip kurun veya AFUZIP_7Z_DLL ayarlayın).");
-    var request = new CreateRequest(target.FullName, sources, preset, password, result.GetValue(headersOpt), volume, result.GetValue(threadsOpt));
+    var request = new CreateRequest(target.FullName, sources, preset, password, result.GetValue(headersOpt), volume, result.GetValue(threadsOpt),
+        result.GetValue(memoryOpt) is { } limit ? ByteSize.Parse(limit) : null);
     await engine.CreateAsync(request, ConsoleProgress(), ct);
     EndProgressLine();
 
@@ -309,11 +323,11 @@ async Task CommitUpdateAsync(string archive, ArchiveUpdate update, ParseResult r
     pending.Commit();
 }
 
-/// <summary>Biçim uzantıdan; --preset yöntem ve seviyeyi verir, --level seviyeyi ezer.</summary>
-static CompressionPreset ResolvePreset(string target, string? presetId, int? level)
+/// <summary>Biçim uzantıdan; --preset yöntem ve ayarları verir, --method, --level, --dictionary... onları ezer.</summary>
+CompressionPreset ResolvePreset(string target, ParseResult result)
 {
     var preset = CompressionPreset.ForPath(target);
-    if (presetId is not null)
+    if (result.GetValue(presetOpt) is { } presetId)
     {
         var chosen = CompressionPreset.All.First(p => p.Id == presetId);
         if (chosen.Format != preset.Format || chosen.TarWrapped != preset.TarWrapped)
@@ -321,8 +335,45 @@ static CompressionPreset ResolvePreset(string target, string? presetId, int? lev
                 $"{Path.GetFileName(target)}. Uzantıyı değiştirin veya preset vermeyin.");
         preset = chosen;
     }
-    return level is { } x ? preset with { Level = x } : preset;
+
+    if (result.GetValue(methodOpt) is { } id)
+    {
+        var available = CompressionMethods.For(preset.Format, sevenZip.IsAvailable ? sevenZip.CanWrite : ManagedCanWrite);
+        var chosen = CompressionMethods.Find(id)!;
+        if (!available.Contains(chosen))
+            throw new NotSupportedException($"{preset.Format.DisplayName()} biçimi {chosen.Id} ile yazılamıyor. " +
+                $"Kullanılabilenler: {string.Join(", ", available.Select(m => m.Id))}.");
+        preset = preset with { DisplayName = chosen.Name, Method = chosen.Id, Level = chosen.DefaultLevel, Dictionary = null, WordSize = null };
+    }
+
+    preset = preset with
+    {
+        Level = result.GetValue(levelOpt) ?? preset.Level,
+        Dictionary = result.GetValue(dictionaryOpt) is { } dictionary ? ByteSize.Parse(dictionary) : preset.Dictionary,
+        WordSize = result.GetValue(wordOpt) ?? preset.WordSize,
+        Solid = result.GetValue(solidOpt) ?? preset.Solid,
+    };
+    Validate(preset, result);
+    return preset;
 }
+
+/// <summary>Aralık dışı değeri 7-Zip sessizce kırpar ya da anlaşılmaz bir hata verir; burada açıkça söylenir.</summary>
+void Validate(CompressionPreset preset, ParseResult result)
+{
+    if (CompressionMethods.Find(preset.Method) is not { MaxLevel: > 0 } method)
+        return;
+    if (result.GetValue(levelOpt) is { } level && level != 0 && (level < method.MinLevel || level > method.MaxLevel))
+        throw new ArgumentException($"{method.Name} seviyesi {method.MinLevel}–{method.MaxLevel} arasında olmalı (verilen: {level}).");
+    if (result.GetValue(dictionaryOpt) is not null && !method.HasDictionary)
+        throw new ArgumentException($"{method.Name} yönteminin sözlük ayarı yok.");
+    if (result.GetValue(wordOpt) is { } word && !(method.WordRange is { } range && word >= range.Min && word <= range.Max))
+        throw new ArgumentException(method.WordRange is { } allowed
+            ? $"{method.Name} kelime boyu {allowed.Min}–{allowed.Max} arasında olmalı (verilen: {word})."
+            : $"{method.Name} yönteminin kelime boyu ayarı yok.");
+}
+
+static bool ManagedCanWrite(ArchiveFormat format, string method) =>
+    format is ArchiveFormat.Zip or ArchiveFormat.GZip && method is "Deflate" or "Copy";
 
 // --- Kök komut ------------------------------------------------------------------------------------
 var root = new RootCommand("AFU Zip — arşiv yöneticisi komut satırı")

@@ -99,7 +99,13 @@ public class ShellTests
     {
         Assert.Same(CompressionPreset.Share, CompressionPreset.ForEngines("balanced", hasSevenZip: false, hasZstd: false));
         Assert.Same(CompressionPreset.Share, CompressionPreset.ForEngines("share", hasSevenZip: false, hasZstd: false));
-        Assert.Same(CompressionPreset.Balanced, CompressionPreset.ForEngines("dev", hasSevenZip: true, hasZstd: false));
+        // Ek motor yoksa Dengeli'nin resmî 7-Zip karşılığı.
+        foreach (var id in new[] { "dev", "balanced" })
+        {
+            var plain = CompressionPreset.ForEngines(id, hasSevenZip: true, hasZstd: false);
+            Assert.Equal(("balanced", "LZMA2", 5, ArchiveFormat.SevenZip), (plain.Id, plain.Method, plain.Level, plain.Format));
+        }
+        Assert.Same(CompressionPreset.Archive, CompressionPreset.ForEngines("ultra", hasSevenZip: true, hasZstd: false));
         Assert.Same(CompressionPreset.Balanced, CompressionPreset.ForEngines("bilinmeyen", hasSevenZip: true, hasZstd: true));
         var fast = CompressionPreset.ForEngines("fast", hasSevenZip: true, hasZstd: false);
         Assert.Equal(("LZMA2", ArchiveFormat.SevenZip), (fast.Method, fast.Format));
@@ -118,7 +124,12 @@ public class ShellTests
         Assert.All(commands, c => Assert.StartsWith($"\"{exe}\"", c));
         Assert.All(commands, c => Assert.EndsWith("\"%1\"", c));
         Assert.Contains(commands, c => c.Contains("--extract-here"));
-        Assert.Contains(commands, c => c.Contains("--compress share"));
+        // Sabit menü ve Explorer eklentisi (ShellExtension.cpp) aynı üç amacı sunar.
+        foreach (var id in new[] { "balanced", "max", "share" })
+        {
+            Assert.Single(commands, c => c.Contains($"--compress {id} "));
+            Assert.Contains(CompressionPreset.All, p => p.Id == id);
+        }
 
         // Komut satırı biçimi ayrıştırıcıyla uyumlu.
         var extract = commands.Single(c => c.Contains("--extract-folder"));

@@ -10,7 +10,7 @@ public sealed class EntryItem(TreeItem item, bool showFullPath = false)
     private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".mp4", ".mkv", ".mov", ".avi", ".webm", ".mp3", ".wav", ".flac", ".ogg", ".m4a" };
     private static readonly HashSet<string> CodeExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".cs", ".ts", ".tsx", ".js", ".json", ".xml", ".xaml", ".py", ".cpp", ".h", ".hlsl", ".shader", ".html", ".css", ".md" };
+        { ".cs", ".ts", ".tsx", ".js", ".json", ".xml", ".xaml", ".py", ".cpp", ".h", ".hlsl", ".shader", ".html", ".css" };
 
     public TreeItem Item => item;
     public ArchiveEntry? Entry => item.Entry;
@@ -19,6 +19,7 @@ public sealed class EntryItem(TreeItem item, bool showFullPath = false)
     public string Path => item.Path;
     public string Name => showFullPath ? item.Path.TrimEnd('/') : item.Name;
     public bool IsArchive => item.Entry is { } e && NestedArchive.LooksLikeArchive(e);
+    public bool IsPlainFile => IsFile && !IsArchive;
 
     // Segoe Fluent Icons
     public string Glyph
@@ -42,7 +43,7 @@ public sealed class EntryItem(TreeItem item, bool showFullPath = false)
 
     public string PackedText => item.PackedSize is { } packed ? ByteSize.Format(packed) : "";
     public string RatioText => ByteSize.FormatRatio(item.Ratio);
-    public string MethodText => IsFolder ? item.Stats is { Files: > 0 } s ? $"{s.Files:N0} dosya" : "" : item.Method ?? "";
+    public string MethodText => item.Method ?? "";
     public string ModifiedText => item.Modified?.LocalDateTime.ToString("g") ?? "";
     public string ToolTip => item.Path;
 

@@ -14,6 +14,15 @@ public enum ArchiveTaskState
     Canceled,
 }
 
+/// <summary>Görevin türü: arayüz adını ve ilerleme çubuğunun yönünü (fermuar kapanır, açılır, gözden geçirilir) belirler.</summary>
+public enum ArchiveTaskKind
+{
+    Compress,
+    Extract,
+    Test,
+    Edit,
+}
+
 /// <summary>
 /// Görev kuyruğundaki tek bir iş (çıkarma, test, oluşturma). Motorun ilerleme bildirimlerini alır;
 /// duraklatıldığında motor thread'ini bir sonraki bildirimde bekletir. PropertyChanged, görevi oluşturan
@@ -39,9 +48,11 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
     private TimeSpan? _remaining;
     private long _lastNotify;
 
-    internal ArchiveTask(string title, Func<ArchiveTask, CancellationToken, Task<string?>> work, SynchronizationContext? context)
+    internal ArchiveTask(string title, Func<ArchiveTask, CancellationToken, Task<string?>> work, SynchronizationContext? context,
+        ArchiveTaskKind kind = ArchiveTaskKind.Compress)
     {
         Title = title;
+        Kind = kind;
         _work = work;
         _context = context;
     }
@@ -49,6 +60,11 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Title { get; }
+    public ArchiveTaskKind Kind { get; }
+
+    /// <summary>Oluşan arşiv ya da çıkarılan klasör; iş bitmeden önce görevin kendisi yazar, arayüz "Klasörü aç" için okur.</summary>
+    public string? ResultPath { get; set; }
+
     public ArchiveTaskState State => _state;
     public double? Fraction => _fraction;
     public string? CurrentItem => _currentItem;
@@ -76,6 +92,22 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
             _remaining is { } r ? $"{FormatDuration(r)} kaldı" : null,
         }.Where(s => s is not null)),
         _ => _message ?? _state.ToString(),
+    };
+
+    /// <summary>"%42"; ilerleme henüz bilinmiyorsa boş.</summary>
+    public string PercentText => _fraction is null ? "" : $"%{Percent:0}";
+
+    /// <summary>Yüzde dışındaki ayrıntı: "85 MB/sn · 12 sn kaldı", "Duraklatıldı", "Sırada" ya da bitince sonuç.</summary>
+    public string DetailText => _state switch
+    {
+        ArchiveTaskState.Paused => "Duraklatıldı",
+        ArchiveTaskState.Running when _fraction is null => "Hazırlanıyor",
+        ArchiveTaskState.Running => string.Join(" · ", new[]
+        {
+            _bytesPerSecond > 0 ? $"{ByteSize.Format((long)_bytesPerSecond)}/sn" : null,
+            _remaining is { } r ? $"{FormatDuration(r)} kaldı" : null,
+        }.Where(s => s is not null)),
+        _ => StatusText,
     };
 
     public Task Completion => _completion.Task;
@@ -156,6 +188,11 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
         {
             Finish(ArchiveTaskState.Canceled, "İptal edildi");
         }
+        catch (ArchivePasswordException ex) when (!ex.WasProvided)
+        {
+            // Parola sorusunda "Vazgeç" bir hata değil, kullanıcının kararıdır.
+            Finish(ArchiveTaskState.Canceled, "Parola girilmedi, işlem iptal edildi");
+        }
         catch (Exception ex)
         {
             Finish(ArchiveTaskState.Failed, ex.Message);
@@ -190,13 +227,13 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
         }
 
         Notify(nameof(State), nameof(IsActive), nameof(CanPause), nameof(CanResume), nameof(Message),
-            nameof(StatusText), nameof(IsIndeterminate), nameof(Percent), nameof(Fraction));
+            nameof(StatusText), nameof(DetailText), nameof(PercentText), nameof(IsIndeterminate), nameof(Percent), nameof(Fraction));
         return true;
     }
 
     private void NotifyProgress() =>
         Notify(nameof(Fraction), nameof(Percent), nameof(CurrentItem), nameof(BytesPerSecond), nameof(Remaining),
-            nameof(StatusText), nameof(IsIndeterminate));
+            nameof(StatusText), nameof(DetailText), nameof(PercentText), nameof(IsIndeterminate));
 
     private void Notify(params string[] names)
     {

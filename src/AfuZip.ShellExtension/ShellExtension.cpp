@@ -191,6 +191,7 @@ enum class Kind
     Test,
     Add,
     Compress7z,
+    CompressMaximum,
     CompressZip,
 };
 
@@ -240,6 +241,8 @@ public:
             return DupString(L"Arşive ekle…", name);
         case Kind::Compress7z:
             return DupString(L"\"" + CompressName(items, L".7z") + L"\" olarak sıkıştır", name);
+        case Kind::CompressMaximum:
+            return DupString(L"\"" + CompressName(items, L".7z") + L"\" olarak sıkıştır (maksimum)", name);
         case Kind::CompressZip:
             return DupString(L"\"" + CompressName(items, L".zip") + L"\" olarak sıkıştır", name);
         }
@@ -291,6 +294,8 @@ public:
             return Launch(L"--add", items);
         case Kind::Compress7z:
             return Launch(L"--compress balanced", items);
+        case Kind::CompressMaximum:
+            return Launch(L"--compress max", items);
         case Kind::CompressZip:
             return Launch(L"--compress share", items);
         }
@@ -325,7 +330,8 @@ public:
     CommandEnumerator()
     {
         InterlockedIncrement(&g_objects);
-        for (auto kind : {Kind::Open, Kind::ExtractHere, Kind::ExtractFolder, Kind::Test, Kind::Add, Kind::Compress7z, Kind::CompressZip})
+        for (auto kind : {Kind::Open, Kind::ExtractHere, Kind::ExtractFolder, Kind::Test, Kind::Add, Kind::Compress7z,
+                          Kind::CompressMaximum, Kind::CompressZip})
         {
             auto command = new (std::nothrow) SubCommand(kind);
             if (command != nullptr)

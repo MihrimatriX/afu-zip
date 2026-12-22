@@ -25,13 +25,13 @@ public class CompressionMatrixTests(ITestOutputHelper output)
     public static TheoryData<string, string, int> DialogCombinations()
     {
         var data = new TheoryData<string, string, int>();
-        foreach (var method in new[] { "LZMA2", "LZMA", "PPMd", "BZip2", "ZSTD" })
+        foreach (var method in new[] { "LZMA2", "FLZMA2", "LZMA", "PPMd", "BZip2", "ZSTD", "BROTLI", "LZ4", "LZ5" })
             foreach (var level in new[] { 0, 1, 5, 9 })
                 data.Add(".7z", method, level);
         data.Add(".7z", "Copy", 0);
         data.Add(".7z", "Copy", 9);
 
-        foreach (var method in new[] { "Deflate", "Deflate64", "BZip2", "LZMA" })
+        foreach (var method in new[] { "Deflate", "Deflate64", "BZip2", "LZMA", "PPMd", "ZSTD" })
             foreach (var level in new[] { 0, 1, 5, 9 })
                 data.Add(".zip", method, level);
         data.Add(".zip", "Copy", 0);
@@ -55,8 +55,8 @@ public class CompressionMatrixTests(ITestOutputHelper output)
     {
         RequireSevenZip();
         var (format, tarWrapped) = Parse(extension);
-        if (method == "ZSTD")
-            RequireZstd(extension == ".7z" ? Engine.EncoderMethods.Contains("ZSTD") : Engine.HasZstd);
+        if (method is "ZSTD" or "FLZMA2" or "BROTLI" or "LZ4" or "LZ5")
+            RequireZstd(Engine.CanWrite(format, method));
 
         // CreateArchiveViewModel.BuildPreset gibi: solid yalnızca 7z'de.
         var preset = new CompressionPreset("custom", $"{extension} {method}", format, method, level,
@@ -69,6 +69,7 @@ public class CompressionMatrixTests(ITestOutputHelper output)
     [InlineData("fast")]
     [InlineData("balanced")]
     [InlineData("max")]
+    [InlineData("ultra")]
     [InlineData("share")]
     [InlineData("dev")]
     public async Task Preset_RoundTrips(string id)
@@ -144,13 +145,14 @@ public class CompressionMatrixTests(ITestOutputHelper output)
             new FileInfo(archive).Length, watch.Elapsed);
     }
 
-    /// <summary>7-Zip ZS'nin 7z içinde sunduğu ek yöntemler. Arayüzde yoklar ama bu yöntemlerle yapılmış arşivler açılabilmeli.</summary>
+    /// <summary>7-Zip ZS'nin 7z içinde sunduğu ek yöntemler, diyaloğun seviye aralığı dışındaki uçlarıyla.</summary>
     [Theory]
-    [InlineData("BROTLI", 5)]
-    [InlineData("LZ4", 5)]
-    [InlineData("LZ5", 5)]
+    [InlineData("BROTLI", 11)]
+    [InlineData("LZ4", 12)]
+    [InlineData("LZ5", 15)]
     [InlineData("LIZARD", 17)]
-    [InlineData("FLZMA2", 5)]
+    [InlineData("LIZARD", 49)]
+    [InlineData("ZSTD", 22)]
     public async Task SevenZip_ZsExtraMethods_RoundTrip(string method, int level)
     {
         RequireSevenZip();

@@ -18,6 +18,8 @@ public sealed partial class ProgressWindow : Window
 {
     private const int WindowWidth = 560;
     private bool _closeConfirmed;
+    private bool _dialogRoom;
+    private bool _closed;
 
     public ProgressWindow()
     {
@@ -30,11 +32,17 @@ public sealed partial class ProgressWindow : Window
             presenter.IsResizable = false;
         }
         AppIcon.Apply(AppWindow);
-        if (AppIcon.PngPath is { } png)
+        if (AppIcon.SmallPngPath is { } png)
             TitleIcon.Source = new BitmapImage(new Uri(png));
         WindowTheme.Apply(this);
 
         AppWindow.Closing += OnClosing;
+        Dialogs.Closed += OnDialogClosed;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            Dialogs.Closed -= OnDialogClosed;
+        };
         Resize();
         CenterOnScreen();
     }
@@ -42,6 +50,26 @@ public sealed partial class ProgressWindow : Window
     public ObservableCollection<ShellJob> Jobs { get; } = [];
 
     public nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
+
+    /// <summary>Parola ya da onay sorulacak: pencere, diyalog kapanana kadar onun sığacağı boydadır.</summary>
+    public void MakeRoomForDialog()
+    {
+        if (_dialogRoom)
+            return;
+        _dialogRoom = true;
+        Resize();
+    }
+
+    private async void OnDialogClosed(XamlRoot root)
+    {
+        if (root != Content?.XamlRoot)
+            return;
+        _dialogRoom = false;
+        // Yanlış parola hemen yeniden sorulur; pencere arada küçülüp büyümesin.
+        await Task.Delay(400);
+        if (!_dialogRoom && !_closed)
+            Resize();
+    }
 
     public bool HasActiveJobs => Jobs.Any(j => j.Task.IsActive);
 
@@ -53,8 +81,8 @@ public sealed partial class ProgressWindow : Window
             if (e.PropertyName == nameof(ArchiveTask.State))
                 OnJobStateChanged(job);
         };
-        Resize();
         UpdateSummary();
+        Resize();
     }
 
     private async void OnJobStateChanged(ShellJob job)
@@ -66,7 +94,7 @@ public sealed partial class ProgressWindow : Window
                 Notifications.Show($"{job.Subject} {job.Verb}", job.Task.Message ?? "", job.RevealPath);
                 break;
             case ArchiveTaskState.Failed when job.Notify:
-                Notifications.Show($"{job.Subject}: işlem başarısız", job.Task.Message ?? "", isError: true);
+                Notifications.Show($"{job.Subject} tamamlanamadı", job.Task.Message ?? "", isError: true);
                 break;
             case ArchiveTaskState.Completed or ArchiveTaskState.Failed:
                 break;
@@ -101,9 +129,10 @@ public sealed partial class ProgressWindow : Window
     {
         var active = Jobs.Count(j => j.Task.IsActive);
         var failed = Jobs.Count(j => j.Task.State == ArchiveTaskState.Failed);
+        Footer.Visibility = Jobs.Count > 1 || failed > 0 ? Visibility.Visible : Visibility.Collapsed;
         Summary.Text = active > 0
             ? $"{active:N0} iş sürüyor"
-            : failed > 0 ? $"{failed:N0} iş başarısız oldu" : "Tamamlandı";
+            : Jobs.Count == 1 ? "" : failed > 0 ? $"{failed:N0} iş tamamlanamadı" : "Hepsi tamamlandı";
     }
 
     private void OnReveal(object sender, RoutedEventArgs e)
@@ -138,16 +167,17 @@ public sealed partial class ProgressWindow : Window
     {
         if (HasActiveJobs)
         {
+            MakeRoomForDialog();
             var dialog = new ContentDialog
             {
                 XamlRoot = Content.XamlRoot,
-                Title = "İşler iptal edilsin mi?",
-                Content = "Süren işler durdurulacak; yarım kalan dosyalar silinir.",
-                PrimaryButtonText = "İptal et ve kapat",
+                Title = Jobs.Count(j => j.Task.IsActive) == 1 ? "İş iptal edilsin mi?" : "İşler iptal edilsin mi?",
+                Content = "Yarım kalan dosyalar silinir.",
+                PrimaryButtonText = "İptal et",
                 CloseButtonText = "Devam etsin",
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            if (await Dialogs.ShowAsync(dialog) != ContentDialogResult.Primary)
                 return false;
 
             var active = Jobs.Where(j => j.Task.IsActive).Select(j => j.Task).ToList();
@@ -168,8 +198,11 @@ public sealed partial class ProgressWindow : Window
     private void Resize()
     {
         var scale = GetDpiForWindow(Handle) / 96.0;
-        // Parola diyaloğu da bu pencerede açılır; tek işte bile ona yetecek yükseklik.
-        var height = Math.Max(320, 120 + 104 * Math.Clamp(Jobs.Count, 1, 4) + 96 * Math.Min(Jobs.Count(j => j.IsFailed), 2));
+        // Başlık + işler (dörtten sonrası kaydırılır) + hata kutuları + alt satır.
+        var height = 52 + 118 * Math.Clamp(Jobs.Count, 1, 4) + 104 * Math.Min(Jobs.Count(j => j.IsFailed), 2)
+                     + (Footer.Visibility == Visibility.Visible ? 56 : 0);
+        if (_dialogRoom)
+            height = Math.Max(400, height);
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(WindowWidth * scale), (int)(height * scale)));
     }
 

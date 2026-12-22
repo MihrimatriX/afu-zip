@@ -3,7 +3,8 @@ namespace AfuZip.Core;
 /// <summary>
 /// Motorlardan bağımsız, güvenli çıkarma mantığı. Motor yalnızca girdinin baytlarını üretir;
 /// yolun doğrulanması, üzerine yazma kararı, limitler, zaman damgası ve MotW burada uygulanır.
-/// Thread-safe değildir; bir çıkarma işlemi tek bir thread'den sürülür.
+/// Farklı girdiler farklı iş parçacıklarından yazılabilir (paralel zip çıkarma): hedef adı tek sıradan seçilir ve ayrılır,
+/// limitler ortak sayılır.
 /// </summary>
 public sealed class ExtractionSession
 {
@@ -11,6 +12,8 @@ public sealed class ExtractionSession
     private readonly string _root;
     private readonly string? _zoneIdentifier;
     private readonly long _archiveSize;
+    private readonly Lock _naming = new();
+    private readonly HashSet<string> _claimed = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private int _entryCount;
 
     public ExtractionSession(string archivePath, ExtractionOptions options)
@@ -46,17 +49,22 @@ public sealed class ExtractionSession
             return null;
         }
 
-        if (File.Exists(target))
+        // "a (2).txt" adı hem yeniden adlandırılan a.txt'ye hem arşivdeki gerçek "a (2).txt"ye verilmesin: seçilen ad ayrılır.
+        lock (_naming)
         {
-            switch (_options.Overwrite)
+            if (IsTaken(target))
             {
-                case OverwritePolicy.Skip:
-                    Result.AddSkipped();
-                    return null;
-                case OverwritePolicy.Rename:
-                    target = UniqueName(target);
-                    break;
+                switch (_options.Overwrite)
+                {
+                    case OverwritePolicy.Skip:
+                        Result.AddSkipped();
+                        return null;
+                    case OverwritePolicy.Rename:
+                        target = UniqueName(target);
+                        break;
+                }
             }
+            _claimed.Add(target);
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -98,6 +106,8 @@ public sealed class ExtractionSession
         if (targetPath is not null)
         {
             try { File.Delete(targetPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            lock (_naming)
+                _claimed.Remove(targetPath);
         }
         Result.AddFailed(entry.Path, reason);
     }
@@ -106,26 +116,28 @@ public sealed class ExtractionSession
 
     internal void OnBytesWritten(int count)
     {
-        Result.BytesWritten += count;
+        var written = Result.AddBytes(count);
         var limits = _options.Limits;
 
-        if (Result.BytesWritten > limits.MaxTotalBytes)
+        if (written > limits.MaxTotalBytes)
             throw new ExtractionLimitExceededException(
                 $"Toplam çıktı {limits.MaxTotalBytes:N0} bayt sınırını aştı.");
 
-        if (Result.BytesWritten > limits.RatioCheckThresholdBytes &&
-            (double)Result.BytesWritten / _archiveSize > limits.MaxExpansionRatio)
+        if (written > limits.RatioCheckThresholdBytes &&
+            (double)written / _archiveSize > limits.MaxExpansionRatio)
             throw new ExtractionLimitExceededException(
                 $"Arşiv boyutunun {limits.MaxExpansionRatio:N0} katından fazla veri üretiyor; zip bomb olabilir.");
     }
 
     private void CountEntry()
     {
-        if (++_entryCount > _options.Limits.MaxEntries)
+        if (Interlocked.Increment(ref _entryCount) > _options.Limits.MaxEntries)
             throw new ExtractionLimitExceededException($"Girdi sayısı {_options.Limits.MaxEntries:N0} sınırını aştı.");
     }
 
-    private static string UniqueName(string path)
+    private bool IsTaken(string path) => _claimed.Contains(path) || File.Exists(path);
+
+    private string UniqueName(string path)
     {
         var dir = Path.GetDirectoryName(path)!;
         var stem = Path.GetFileNameWithoutExtension(path);
@@ -133,7 +145,7 @@ public sealed class ExtractionSession
         for (var i = 2; ; i++)
         {
             var candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
-            if (!File.Exists(candidate) && !Directory.Exists(candidate))
+            if (!IsTaken(candidate) && !Directory.Exists(candidate))
                 return candidate;
         }
     }

@@ -15,13 +15,14 @@
             <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="16,10" />
             <Setter Property="MinHeight" Value="62" />
             <Setter Property="ColumnSpacing" Value="16" />
         </Style>
         <Style x:Key="CardIcon" TargetType="FontIcon">
             <Setter Property="FontSize" Value="18" />
+            <Setter Property="Foreground" Value="{ThemeResource FolderBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
@@ -31,7 +32,7 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource LabelTextStyle}">
             <Setter Property="Margin" Value="2,20,0,6" />
         </Style>
         <Style x:Key="Choice" TargetType="ComboBox">
@@ -42,7 +43,7 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{ThemeResource ChromeBrush}">
         <StackPanel MaxWidth="860" Padding="24,12,24,32" Spacing="4" HorizontalAlignment="Stretch">
-            <TextBlock Text="Ayarlar" Style="{StaticResource SubtitleTextBlockStyle}" Margin="2,4,0,0" />
+            <TextBlock Text="Ayarlar" Style="{StaticResource HeroTextStyle}" Margin="2,8,0,0" />
             <InfoBar x:Name="Notice" IsClosable="True" Margin="0,8,0,0" />
 
             <TextBlock Text="Görünüm" Style="{StaticResource Section}" />
@@ -84,7 +85,7 @@
                 <FontIcon Glyph="&#xE7B8;" Style="{StaticResource CardIcon}" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="Varsayılan amaç" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Yeni arşiv penceresi bu amaçla açılır." Style="{StaticResource CardText}" />
+                    <TextBlock x:Name="PresetText" Style="{StaticResource CardText}" />
                 </StackPanel>
                 <ComboBox x:Name="PresetBox" Grid.Column="2" Style="{StaticResource Choice}" />
             </Grid>
@@ -104,7 +105,7 @@
                 <FontIcon Glyph="&#xE896;" Style="{StaticResource CardIcon}" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="&quot;Buraya çıkar&quot;" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Akıllı: arşivde tek klasör varsa doğrudan çıkarır, birden çok öğe varsa dağılmasın diye klasör açar." Style="{StaticResource CardText}" />
+                    <TextBlock Text="Akıllı: dosyalar ortalığa dağılacaksa arşivin adıyla klasör açar, arşivde zaten tek klasör varsa açmaz." Style="{StaticResource CardText}" />
                 </StackPanel>
                 <ComboBox x:Name="ExtractModeBox" Grid.Column="2" Style="{StaticResource Choice}">
                     <x:String>Akıllı</x:String>
@@ -126,8 +127,8 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <FontIcon Glyph="&#xE8A7;" Style="{StaticResource CardIcon}" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="Explorer sağ tık menüsü ve &quot;Birlikte aç&quot;" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Arşivlerde aç, buraya çıkar, klasöre çıkar, test et; her dosyada arşive ekle, 7z veya zip olarak sıkıştır. Windows 11'de imzalı menü paketi varsa doğrudan sağ tık menüsünde, yoksa &quot;Daha fazla seçenek göster&quot; altında. Yalnızca sizin hesabınıza kaydedilir." Style="{StaticResource CardText}" />
+                    <TextBlock Text="Sağ tık menüsü ve &quot;Birlikte aç&quot;" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="Dosyalara sağ tıklayıp çıkarın, test edin ya da sıkıştırın. Windows 11'de &quot;Daha fazla seçenek göster&quot; altında olabilir. Yalnızca sizin hesabınıza eklenir." Style="{StaticResource CardText}" />
                 </StackPanel>
                 <ToggleSwitch x:Name="ShellToggle" Grid.Column="2" />
             </Grid>
@@ -160,17 +161,17 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button x:Name="EngineFolderButton" Content="Klasörü aç" />
-                    <HyperlinkButton Content="7-Zip ZS" NavigateUri="https://github.com/mcmilk/7-Zip-zstd/releases/latest" />
                 </StackPanel>
             </Grid>
 
             <TextBlock Text="Hakkında" Style="{StaticResource Section}" />
             <Grid Style="{StaticResource Card}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <Image x:Name="AboutIcon" Width="24" Height="24" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="VersionText" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="MIT lisanslı, açık kaynak. Arşiv motoru 7-Zip'in 7z.dll'idir (GNU LGPL), uygulamayla birlikte gelir." Style="{StaticResource CardText}" />
+                <Image x:Name="AboutIcon" Width="56" Height="56" Margin="0,6" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock x:Name="VersionText" Style="{StaticResource HeadingTextStyle}" />
+                    <TextBlock Text="Aç, çıkar, sıkıştır." Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="MIT lisanslı, açık kaynak. Arşiv motorları 7-Zip (7z.dll) ve 7-Zip ZS (7z-zs.dll), GNU LGPL; ikisi de uygulamayla birlikte gelir." Style="{StaticResource CardText}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <HyperlinkButton Content="GitHub" NavigateUri="https://github.com/MihrimatriX/afu-zip" />

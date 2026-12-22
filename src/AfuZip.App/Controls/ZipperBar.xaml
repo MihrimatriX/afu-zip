@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AfuZip.App.Controls.ZipperBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False"
+    IsHitTestVisible="False">
+
+    <Grid x:Name="Root" SizeChanged="OnSizeChanged">
+        <!-- Görünmez renk örnekleri: geçilen, bekleyen ve hatalı dişler (temaya göre) -->
+        <Rectangle x:Name="FillSample" Fill="{ThemeResource ZipperFillBrush}" Visibility="Collapsed" />
+        <Rectangle x:Name="RestSample" Fill="{ThemeResource ZipperRestBrush}" Visibility="Collapsed" />
+        <Rectangle x:Name="BrokenSample" Fill="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
+
+        <!-- Dişler Composition ile buraya çizilir -->
+        <Border x:Name="Track" />
+
+        <!-- Sürgü: geniş ucu açık tarafa bakar; konumu dişlerle aynı değerden gelir -->
+        <Viewbox x:Name="Slider" HorizontalAlignment="Left" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw">
+            <Grid Width="22" Height="28">
+                <Path Fill="{ThemeResource ZipperSliderBrush}"
+                      Data="M4,5 L18,2 A3,3 0 0 1 21,5 V23 A3,3 0 0 1 18,26 L4,23 A3,3 0 0 1 1,20 V8 A3,3 0 0 1 4,5 Z" />
+                <Rectangle Width="13" Height="7" RadiusX="3.5" RadiusY="3.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Fill="{ThemeResource ZipperPullBrush}" />
+            </Grid>
+        </Viewbox>
+    </Grid>
+</UserControl>

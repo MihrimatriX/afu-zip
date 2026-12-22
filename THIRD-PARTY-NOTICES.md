@@ -4,14 +4,20 @@ AFU Zip'in kendi kodu [MIT lisansı](LICENSE) ile dağıtılır. Aşağıdaki bi
 
 ## Uygulamayla dağıtılan
 
-### 7-Zip motoru
+### Arşiv motorları
 
 | Bileşen | Lisans | Not |
 | --- | --- | --- |
 | [7-Zip](https://www.7-zip.org/) 26.06 (`7z.dll`) | GNU LGPL 2.1 veya sonrası, BSD 3-clause, unRAR kısıtı | Resmî paketten (`github.com/ip7z/7zip`, SHA-256 `tools/fetch-engine.ps1`'de sabit) değiştirilmeden alınır ve ayrı bir DLL olarak dinamik yüklenir; kullanıcı onu başka bir 7z.dll ile değiştirebilir. Lisans metni paketle birlikte `7-Zip-License.txt` olarak gelir; kaynak kodu [7-zip.org](https://www.7-zip.org/download.html) ve [ip7z/7zip](https://github.com/ip7z/7zip) adreslerindedir. Depoda yer almaz. |
 | unRAR kodu (7-Zip içinde) | unRAR lisansı | RAR arşivleri yalnızca okunur. unRAR lisansı, kodun RAR sıkıştırma algoritmasını yeniden oluşturmak için kullanılmasını yasaklar; AFU Zip RAR oluşturmaz. |
+| [7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd) 26.05-v1.5.7-R1 (`7z-zs.dll`) | GNU LGPL 2.1 veya sonrası, BSD 3-clause, unRAR kısıtı | Resmî paketteki `7z.dll`; içeriği değiştirilmeden, yalnızca adı `7z-zs.dll` yapılarak alınır (SHA-256 `tools/fetch-engine.ps1`'de sabit). Ayrı bir DLL olarak dinamik yüklenir ve başka bir sürümle değiştirilebilir. Lisans metni `7-Zip-ZS-License.txt`; kaynak kodu [mcmilk/7-Zip-zstd](https://github.com/mcmilk/7-Zip-zstd). Depoda yer almaz. |
+| Zstandard, Brotli, LZ4, LZ5, Lizard, Fast LZMA2 (7-Zip ZS içinde) | BSD ve MIT türü lisanslar | Metinleri pakette `7-Zip-ZS-codecs.txt` olarak gelir ([licenses/](licenses/7-Zip-ZS-codecs.txt)). |
 
-Bilgisayarda [7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd) kuruluysa onun 7z.dll'i de kullanılabilir; o kopya AFU Zip ile dağıtılmaz.
+### Yazı tipi
+
+| Bileşen | Lisans | Not |
+| --- | --- | --- |
+| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (`Assets/Fonts/BricolageGrotesque.ttf`) | SIL Open Font License 1.1 | Başlıklarda kullanılır; [google/fonts](https://github.com/google/fonts/tree/main/ofl/bricolagegrotesque) deposundan değiştirilmeden alındı. Lisans metni yanında `BricolageGrotesque-OFL.txt` olarak gelir. |
 
 ### .NET paketleri
 

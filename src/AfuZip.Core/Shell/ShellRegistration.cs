@@ -56,7 +56,8 @@ public static class ShellRegistration
     ];
 
     /// <param name="handlerDll">Explorer eklentisinin tam yolu; null ise sabit menüler yazılır.</param>
-    public static IReadOnlyList<RegistryWrite> Build(string exePath, string? handlerDll = null)
+    /// <param name="archiveIcon">Arşiv dosyalarının simgesi (Arsiv.ico); null ise uygulamanınki.</param>
+    public static IReadOnlyList<RegistryWrite> Build(string exePath, string? handlerDll = null, string? archiveIcon = null)
     {
         var exe = Path.GetFileName(exePath);
         var icon = $"{exePath},0";
@@ -67,7 +68,7 @@ public static class ShellRegistration
             // ProgID: "Birlikte aç" ve varsayılan uygulama seçildiğinde kullanılan tür.
             new($@"{Classes}\{ProgId}", null, "AFU Zip arşivi"),
             new($@"{Classes}\{ProgId}", "FriendlyTypeName", "AFU Zip arşivi"),
-            new($@"{Classes}\{ProgId}\DefaultIcon", null, icon),
+            new($@"{Classes}\{ProgId}\DefaultIcon", null, archiveIcon ?? icon),
             new($@"{Classes}\{ProgId}\shell\open", null, "AFU Zip ile aç"),
             new($@"{Classes}\{ProgId}\shell\open\command", null, Command(null)),
 
@@ -117,7 +118,8 @@ public static class ShellRegistration
 
         AddCommand(writes, CompressMenu, "01add", "Arşive ekle…", icon, Command("--add"));
         AddCommand(writes, CompressMenu, "02sevenzip", "7z olarak sıkıştır", icon, Command("--compress balanced"));
-        AddCommand(writes, CompressMenu, "03zip", "zip olarak sıkıştır", icon, Command("--compress share"));
+        AddCommand(writes, CompressMenu, "03maximum", "7z olarak sıkıştır (maksimum)", icon, Command("--compress max"));
+        AddCommand(writes, CompressMenu, "04zip", "zip olarak sıkıştır", icon, Command("--compress share"));
 
         foreach (var extension in Extensions)
             AddCascade(writes, $@"{Classes}\SystemFileAssociations\{extension}\shell\{ArchiveVerb}", "AFU Zip", icon, ArchiveMenu);

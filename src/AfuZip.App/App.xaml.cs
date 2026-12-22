@@ -92,7 +92,12 @@ public partial class App : Application
 
         var dispatcher = _dispatcher = DispatcherQueue.GetForCurrentThread();
         _ = new TaskbarProgress(Get<TaskQueue>(), OpenWindowHandles);
-        Get<UiPasswordProvider>().Attach(dispatcher, () => (_lastActive ?? (Window?)_progress ?? _main)?.Content?.XamlRoot);
+        Get<UiPasswordProvider>().Attach(dispatcher, () =>
+        {
+            var window = _lastActive ?? (Window?)_progress ?? _main;
+            (window as ProgressWindow)?.MakeRoomForDialog();
+            return WindowTheme.WhenReadyAsync(window);
+        });
         _mergeTimer = dispatcher.CreateTimer();
         _mergeTimer.Interval = MergeWindow;
         _mergeTimer.IsRepeating = false;

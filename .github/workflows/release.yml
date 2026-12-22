@@ -59,7 +59,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # .NET ve Windows App SDK pakete dahil: hedef bilgisayarda hiçbir şey kurulu olmasa da çalışır.
+      # Yayımlamadan önce: Directory.Build.targets motorları ve lisanslarını pakete buradan kopyalar, yoksa yayımlama durur.
+      - name: Arşiv motorları (7-Zip ve 7-Zip ZS)
+        shell: pwsh
+        run: ./tools/fetch-engine.ps1 -Platform ${{ matrix.platform }}
+
+      # .NET, Windows App SDK ve arşiv motorları pakete dahil: hedef bilgisayarda hiçbir şey kurulu olmasa da çalışır.
       - name: Yayımla
         run: dotnet publish src/AfuZip.App -c Release -p:Platform=${{ matrix.platform }} -r ${{ matrix.rid }} --self-contained true -o publish/AfuZip
 
@@ -69,15 +74,10 @@ jobs:
           $version = '${{ needs.version.outputs.tag }}'.TrimStart('v')
           ./tools/build-shell.ps1 -Platform ${{ matrix.platform }} -Out publish/AfuZip -Version $version
 
-      # Arşiv motoru pakete dahil: kullanıcının 7-Zip kurmasına gerek yok.
-      - name: 7-Zip motoru
-        shell: pwsh
-        run: ./tools/fetch-engine.ps1 -Platform ${{ matrix.platform }} -Out publish/AfuZip
-
       - name: Paketi denetle ve sıkıştır
         shell: pwsh
         run: |
-          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7-Zip-License.txt', 'Assets/AfuZip.ico') {
+          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7z-zs.dll', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt', 'Assets/AfuZip.ico', 'Assets/Arsiv.ico', 'Assets/Fonts/BricolageGrotesque.ttf', 'Assets/Fonts/BricolageGrotesque-OFL.txt') {
             if (-not (Test-Path "publish/AfuZip/$f")) { throw "Pakette eksik: $f" }
           }
           Compress-Archive -Path publish/AfuZip -DestinationPath "AfuZip-${{ needs.version.outputs.tag }}-${{ matrix.rid }}.zip"
@@ -125,7 +125,9 @@ jobs:
           "Ekle" düğmesi ya da **Ayarlar → Explorer sağ tık menüsü**.
 
           - **x64**: çoğu bilgisayar. **ARM64**: Snapdragon işlemcili Windows bilgisayarlar.
-          - 7-Zip motoru (`7z.dll`, GNU LGPL) pakete dahildir; ayrıca 7-Zip kurmanız gerekmez.
+          - Arşiv motorları (7-Zip ve 7-Zip ZS, GNU LGPL) pakete dahildir; ayrıca hiçbir şey kurmanız gerekmez.
+          - "Hızlı" amaçla yapılan 7z'ler Zstandard kullanır: AFU Zip, NanaZip ve 7-Zip ZS açar, resmî 7-Zip açamaz.
+            Başkasına gönderirken "Dengeli", "Maksimum" ya da "Paylaşım"ı seçin.
           - Windows 11'de menü şimdilik "Daha fazla seçenek göster" altında (7-Zip gibi). Üstteki yeni menü imzalı
             sürümle gelecek.
           - Windows SmartScreen imzasız olduğu için uyarabilir: "Ek bilgi → Yine de çalıştır".

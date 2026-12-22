@@ -3,7 +3,9 @@ namespace AfuZip.Core;
 /// <param name="InputBytes">Sıkıştırılacak toplam boyut.</param>
 /// <param name="EstimatedBytes">Tahmini arşiv boyutu.</param>
 /// <param name="AlreadyCompressedBytes">Zaten sıkıştırılmış içerik (video, jpg, zip...): neredeyse hiç küçülmez.</param>
-public sealed record CompressionEstimate(long InputBytes, long EstimatedBytes, TimeSpan EstimatedTime, int Files, long AlreadyCompressedBytes)
+/// <param name="Tuning">İşin gerçekten kullanacağı iş parçacığı, sözlük ve bellek.</param>
+public sealed record CompressionEstimate(long InputBytes, long EstimatedBytes, TimeSpan EstimatedTime, int Files,
+    long AlreadyCompressedBytes, CompressionTuning Tuning)
 {
     public double Ratio => InputBytes > 0 ? (double)EstimatedBytes / InputBytes : 1;
 }
@@ -26,9 +28,12 @@ public static class CompressionEstimator
 
     private static readonly Dictionary<string, Kind> Kinds = Build();
 
-    public static CompressionEstimate Estimate(IReadOnlyList<SourceItem> sources, CompressionPreset preset, int? threads = null)
+    /// <param name="system">null: bu bilgisayar.</param>
+    public static CompressionEstimate Estimate(IReadOnlyList<SourceItem> sources, CompressionPreset preset, int? threads = null,
+        long? memoryLimit = null, SystemResources? system = null)
     {
-        var cores = Math.Max(1, threads ?? Environment.ProcessorCount);
+        var tuning = CompressionTuner.Tune(preset, CompressionInput.Of(sources), system ?? SystemResources.Current(), threads, memoryLimit);
+        var speed = Speed(preset, tuning) * 1024 * 1024;
         long input = 0, output = 0, compressed = 0;
         var files = 0;
         var seconds = 0.0;
@@ -44,8 +49,9 @@ public static class CompressionEstimator
             if (kind == Kind.Compressed)
                 compressed += source.Size;
 
-            output += (long)(source.Size * Ratio(kind, preset));
-            seconds += source.Size / (Speed(kind, preset, cores) * 1024 * 1024);
+            output += (long)(source.Size * Ratio(kind, preset, tuning));
+            // Sıkıştırılmış veride kodlayıcı eşleşme bulamaz ve daha hızlı geçer.
+            seconds += source.Size / (kind == Kind.Compressed && !preset.Stores ? speed * 1.8 : speed);
         }
 
         // Solid modda çok sayıda küçük benzer dosya birlikte daha iyi sıkışır; dosya başına başlık yükü de var.
@@ -53,71 +59,80 @@ public static class CompressionEstimator
             output = (long)(output * 0.92);
         output += files * (preset.Format == ArchiveFormat.Zip ? 80L : 24L);
 
-        return new CompressionEstimate(input, Math.Min(output, input + files * 100L), TimeSpan.FromSeconds(seconds), files, compressed);
+        return new CompressionEstimate(input, Math.Min(output, input + files * 100L), TimeSpan.FromSeconds(seconds), files, compressed, tuning);
     }
 
-    private static double Ratio(Kind kind, CompressionPreset preset)
+    private static double Ratio(Kind kind, CompressionPreset preset, CompressionTuning tuning)
     {
         if (preset.Stores)
             return 1;
 
-        var strong = preset.Level >= 7;
         return (kind, Family(preset)) switch
         {
             (Kind.Compressed, _) => 0.99,
-            (Kind.Text, "lzma") => strong ? 0.15 : 0.18,
+            (Kind.Text, "lzma") => 0.16 * Lzma(preset, tuning),
             (Kind.Text, "zstd") => preset.Level >= 15 ? 0.17 : 0.25,
+            (Kind.Text, "lz4") => 0.42,
             (Kind.Text, _) => 0.28,
-            (Kind.Binary, "lzma") => strong ? 0.33 : 0.38, // BCJ filtresiyle
+            (Kind.Binary, "lzma") => 0.34 * Lzma(preset, tuning), // BCJ filtresiyle
             (Kind.Binary, "zstd") => preset.Level >= 15 ? 0.40 : 0.48,
+            (Kind.Binary, "lz4") => 0.62,
             (Kind.Binary, _) => 0.50,
-            (Kind.RawMedia, "lzma") => 0.55,
+            (Kind.RawMedia, "lzma") => 0.55 * Lzma(preset, tuning),
+            (Kind.RawMedia, "lz4") => 0.8,
             (Kind.RawMedia, _) => 0.65,
-            (_, "lzma") => strong ? 0.55 : 0.6,
+            (_, "lzma") => 0.57 * Lzma(preset, tuning),
+            (_, "lz4") => 0.8,
             _ => 0.68,
         };
     }
 
-    /// <summary>MB/sn, tüm çekirdeklerle. Kabaca 2024 masaüstü işlemcisinde ölçülen değerler.</summary>
-    private static double Speed(Kind kind, CompressionPreset preset, int cores)
+    /// <summary>
+    /// LZMA ailesinde seviyenin ve sözlüğün payı (docs/OLCUMLER.md): seviye tek başına birkaç puan kazandırır, asıl farkı
+    /// verinin tamamını gören büyük sözlük yapar (Maksimum, Dengeli'den %20 küçük). Küçük işte sözlük veri kadar olur, fark kapanır.
+    /// </summary>
+    private static double Lzma(CompressionPreset preset, CompressionTuning tuning) =>
+        preset.Level switch { <= 5 => 1.04, <= 8 => 1, _ => 0.97 }
+        * (tuning.Dictionary > 128L << 20 ? 0.84 : 1)
+        * (preset.Method.Equals("LZMA2", StringComparison.OrdinalIgnoreCase) && preset.Level >= 9 ? 0.99 : 1);
+
+    /// <summary>
+    /// MB/sn. Değerler Ryzen 9 5900X'te (24 iş parçacığı) program dosyaları ve Silesia kümesiyle ölçülen hızların iş
+    /// parçacığına bölünmüş hali (docs/OLCUMLER.md); başka işlemcide kabaca orantılıdır.
+    /// </summary>
+    private static double Speed(CompressionPreset preset, CompressionTuning tuning)
     {
         if (preset.Stores)
-            return 800;
+            return 700;
 
-        var perCore = (Family(preset), preset.Level) switch
+        var level = preset.Level;
+        var threads = tuning.Threads * (tuning.ThreadsPerFile ?? 1);
+        var perThread = preset.Method.ToUpperInvariant() switch
         {
-            ("zstd", <= 3) => 250.0,
-            ("zstd", <= 9) => 60.0,
-            ("zstd", <= 15) => 15.0,
-            ("zstd", _) => 4.0,
-            ("lzma", <= 1) => 30.0,
-            ("lzma", <= 5) => 4.0,
-            ("lzma", _) => 2.5,
-            ("deflate", <= 5) => 40.0,
-            ("deflate", _) => 20.0,
-            ("bzip2", _) => 12.0,
-            _ => 10.0,
+            "FLZMA2" => level switch { <= 3 => 3.0, <= 5 => 2.4, <= 7 => 1.7, _ => 0.95 },
+            "LZMA2" or "LZMA" => level switch { <= 2 => 6.5, <= 4 => 3.5, <= 6 => 1.8, _ => 1.7 },
+            "ZSTD" => level switch { <= 3 => 60, <= 9 => 8, <= 15 => 2.5, <= 19 => 1.0, _ => 0.6 },
+            "LZ4" or "LZ5" or "LIZARD" => 60,
+            "BROTLI" => level switch { <= 4 => 20, <= 6 => 5, <= 9 => 0.6, _ => 0.17 },
+            "DEFLATE" or "DEFLATE64" => level switch { <= 5 => 8, <= 7 => 5, _ => 1.2 },
+            "BZIP2" => level switch { <= 6 => 1.5, _ => 0.55 },
+            _ => 2.0,
         };
-
-        // Sıkıştırılmış veride kodlayıcı eşleşme bulamaz ve daha hızlı geçer.
-        if (kind == Kind.Compressed)
-            perCore *= 1.8;
-
-        // LZMA2 ve zstd blok blok paralelleşir; zip dosya başına; bzip2 ve gzip tek akışta sınırlı.
-        var scaling = Family(preset) switch
+        // Tek akışta çalışan yöntemler: iş parçacığı sayısı hızlandırmaz, ama işlemci de paylaşılmadığından biri daha hızlıdır.
+        var single = (preset.Method.ToUpperInvariant(), preset.Format) switch
         {
-            "lzma" or "zstd" => Math.Min(cores, 16) * 0.8,
-            "deflate" when preset.Format == ArchiveFormat.Zip => Math.Min(cores, 16) * 0.7,
-            "bzip2" => Math.Min(cores, 8) * 0.8,
-            _ => 1,
+            ("PPMD", not ArchiveFormat.Zip) => 6.0,
+            ("DEFLATE", ArchiveFormat.GZip) => level switch { <= 5 => 40.0, <= 7 => 25.0, _ => 8.0 },
+            _ => 0,
         };
-        return Math.Min(perCore * Math.Max(1, scaling), 1500);
+        return Math.Min(single > 0 ? single : perThread * threads, 450);
     }
 
     private static string Family(CompressionPreset preset) => preset.Method.ToUpperInvariant() switch
     {
-        "LZMA" or "LZMA2" or "PPMD" => "lzma",
-        "ZSTD" => "zstd",
+        "LZMA" or "LZMA2" or "FLZMA2" or "PPMD" => "lzma",
+        "ZSTD" or "BROTLI" => "zstd",
+        "LZ4" or "LZ5" or "LIZARD" => "lz4",
         "DEFLATE" or "DEFLATE64" => "deflate",
         "BZIP2" => "bzip2",
         _ => "other",

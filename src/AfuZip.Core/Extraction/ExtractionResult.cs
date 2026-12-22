@@ -2,15 +2,19 @@ namespace AfuZip.Core;
 
 public sealed record ExtractionIssue(string EntryPath, string Reason);
 
+/// <summary>Sayaçlar birden çok iş parçacığından artırılabilir; listeler iş bitince okunur.</summary>
 public sealed class ExtractionResult
 {
+    private readonly Lock _lock = new();
     private readonly List<ExtractionIssue> _blocked = [];
     private readonly List<ExtractionIssue> _failed = [];
+    private int _extracted, _directories, _skipped;
+    private long _bytesWritten;
 
-    public int Extracted { get; private set; }
-    public int Directories { get; private set; }
-    public int Skipped { get; private set; }
-    public long BytesWritten { get; internal set; }
+    public int Extracted => _extracted;
+    public int Directories => _directories;
+    public int Skipped => _skipped;
+    public long BytesWritten => Interlocked.Read(ref _bytesWritten);
 
     /// <summary>Güvenlik nedeniyle yazılmayan girdiler (yol aşımı, symlink...).</summary>
     public IReadOnlyList<ExtractionIssue> Blocked => _blocked;
@@ -20,14 +24,30 @@ public sealed class ExtractionResult
 
     public bool Success => _failed.Count == 0;
 
-    internal void AddExtracted() => Extracted++;
-    internal void AddDirectory() => Directories++;
-    internal void AddSkipped() => Skipped++;
-    internal void AddBlocked(string path, string reason) => _blocked.Add(new(path, reason));
-    internal void AddFailed(string path, string reason) => _failed.Add(new(path, reason));
+    internal void AddExtracted() => Interlocked.Increment(ref _extracted);
+    internal void AddDirectory() => Interlocked.Increment(ref _directories);
+    internal void AddSkipped() => Interlocked.Increment(ref _skipped);
+    internal long AddBytes(int count) => Interlocked.Add(ref _bytesWritten, count);
+    internal void AddBlocked(string path, string reason)
+    {
+        lock (_lock)
+            _blocked.Add(new(path, reason));
+    }
 
-    public override string ToString() =>
-        $"{Extracted} dosya, {Directories} klasör çıkarıldı; {Skipped} atlandı, {Blocked.Count} engellendi, {Failed.Count} hata.";
+    internal void AddFailed(string path, string reason)
+    {
+        lock (_lock)
+            _failed.Add(new(path, reason));
+    }
+
+    /// <summary>"312 dosya çıkarıldı."; atlanan, engellenen ve hatalı dosyalar yalnızca varsa yazılır.</summary>
+    public override string ToString() => string.Join(", ", new[]
+    {
+        Extracted == 0 && Directories > 0 ? $"{Directories:N0} klasör çıkarıldı" : $"{Extracted:N0} dosya çıkarıldı",
+        Skipped > 0 ? $"{Skipped:N0} dosya atlandı" : null,
+        Blocked.Count > 0 ? $"{Blocked.Count:N0} dosya güvenlik için engellendi" : null,
+        Failed.Count > 0 ? $"{Failed.Count:N0} dosya çıkarılamadı" : null,
+    }.Where(s => s is not null)) + ".";
 }
 
 public sealed class UnsafePathException(string entryPath, string reason)
@@ -40,7 +60,7 @@ public sealed class UnsafePathException(string entryPath, string reason)
 public sealed class ExtractionLimitExceededException(string message) : IOException(message);
 
 public sealed class ArchivePasswordException(string archivePath, bool wasProvided)
-    : IOException(wasProvided ? $"Parola yanlış: {archivePath}" : $"Bu arşiv parola istiyor: {archivePath}")
+    : IOException(wasProvided ? $"Parola yanlış: {Path.GetFileName(archivePath)}" : $"Bu arşiv parola istiyor: {Path.GetFileName(archivePath)}")
 {
     public bool WasProvided { get; } = wasProvided;
 }

@@ -25,7 +25,7 @@ public enum NoticeKind
 /// Bir sekme: bir arşiv ve onun içinde açılmış iç içe arşivler (seviyeler). Her seviyenin kendi
 /// klasör ağacı ve konumu vardır; breadcrumb seviyeleri ve klasörleri birlikte gösterir.
 /// </summary>
-public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, IPasswordProvider passwords)
+public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, UiPasswordProvider passwords)
     : ObservableObject, IAsyncDisposable
 {
     // Çift tıklamayla doğrudan çalıştırılmayacak türler: önce çıkarılmaları gerekir.
@@ -58,7 +58,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
 
     public string ArchiveInfo { get => _archiveInfo; private set => SetProperty(ref _archiveInfo, value); }
 
-    /// <summary>Tek satır özet: biçim, yöntem, solid, dosya sayısı, boyut ve oran (arşiv bilgisinde).</summary>
+    /// <summary>Durum çubuğunun solu: dosya sayısı, açılmış ve arşivdeki boyut. Teknik ayrıntı arşiv bilgisinde.</summary>
     public string Summary { get => _summary; private set => SetProperty(ref _summary, value); }
 
     /// <summary>7-Zip'in açılış uyarısı (eksik cilt, yarım indirme): sekmenin üstünde kalıcı uyarı olarak gösterilir.</summary>
@@ -103,6 +103,14 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
     public bool CanGoUp => _levels.Count > 1 || (_levels.Count == 1 && Current.Folder.Length > 0);
     public bool HasSelection => _selection.Count > 0;
 
+    /// <summary>Ana düğme ne yapacağını söyler: "Tümünü çıkar", "Seçileni çıkar", "3 öğeyi çıkar".</summary>
+    public string ExtractLabel => _selection.Count switch
+    {
+        0 => "Tümünü çıkar",
+        1 => "Seçileni çıkar",
+        var many => $"{many:N0} öğeyi çıkar",
+    };
+
     public string NameHeader => Header("Ad", SortColumn.Name);
     public string SizeHeader => Header("Boyut", SortColumn.Size);
     public string PackedHeader => Header("Sıkıştırılmış", SortColumn.PackedSize);
@@ -118,10 +126,8 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
     {
         ArchivePath = path;
         OnPropertyChanged(nameof(Title));
-        var sw = Stopwatch.StartNew();
-        var reader = await opener.OpenAsync(path, OpenOptions, ct);
+        var reader = await passwords.RetryAsync(() => opener.OpenAsync(path, OpenOptions, ct));
         Push(reader, reader.DisplayName);
-        Status = WithWarnings(reader, $"{reader.Entries.Count:N0} girdi · {sw.ElapsedMilliseconds:N0} ms · {reader.EngineName} motoru");
     }
 
     // --- Gezinme ---------------------------------------------------------------------------------
@@ -212,13 +218,12 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         Status = $"Açılıyor: {entry.Name}";
         try
         {
-            var inner = await opener.OpenNestedAsync(Current.Reader, entry.Index, OpenOptions);
+            var inner = await passwords.RetryAsync(() => opener.OpenNestedAsync(Current.Reader, entry.Index, OpenOptions));
             Push(inner, entry.Name);
-            Status = WithWarnings(inner, $"{entry.Name}: {inner.Entries.Count:N0} girdi · {inner.FormatName}");
         }
         catch (ArchivePasswordException ex)
         {
-            Report(ex.WasProvided ? "Parola yanlış." : "Parola girilmedi.");
+            Report(ex.WasProvided ? "Parola yanlış." : "Parola girilmedi, arşiv açılmadı.", ex.WasProvided ? NoticeKind.Error : NoticeKind.Info);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -242,7 +247,9 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         try
         {
             var dir = Path.Combine(TempFolders.OpenRoot, Guid.NewGuid().ToString("N"));
-            var result = await Current.Reader.ExtractAsync([entry.Index], new ExtractionOptions(dir) { Passwords = passwords });
+            var result = await passwords.RetryAsync(
+                () => Current.Reader.ExtractAsync([entry.Index], new ExtractionOptions(dir) { Passwords = passwords }),
+                nothingDone: r => r.Extracted == 0);
             if (result.Extracted != 1)
             {
                 Report($"{entry.Name} açılamadı: {result.Failed.FirstOrDefault()?.Reason ?? result.Blocked.FirstOrDefault()?.Reason}");
@@ -253,7 +260,11 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
             if (CanEdit)
                 WatchExternalEdit(entry.Path, file);
         }
-        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or ArchivePasswordException)
+        catch (ArchivePasswordException ex) when (!ex.WasProvided)
+        {
+            Report($"Parola girilmedi, {entry.Name} açılmadı.", NoticeKind.Info);
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
         {
             Report($"{entry.Name} açılamadı: {ex.Message}");
         }
@@ -269,6 +280,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
     {
         _selection = selection;
         OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(ExtractLabel));
         OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(CanRename));
         UpdateSelectionStatus();
@@ -289,7 +301,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         var destination = SettingsStore.Current.ExtractHere == ExtractHereMode.AlwaysFolder
             ? SmartExtract.FolderFor(Current.Label, baseDirectory)
             : SmartExtract.ResolveDestination(Current.Label, entries, baseDirectory);
-        return Extract(indices, destination);
+        return Extract(indices, destination, newFolder: destination != baseDirectory);
     }
 
     public ShellJob? ExtractTo(ExtractScope scope, string destination) =>
@@ -302,18 +314,20 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         var level = Current;
         var task = Track(tasks.Enqueue($"Test: {level.Label}", async (progress, ct) =>
         {
-            var result = await WithTaskReaderAsync(level, reader => reader.TestAsync(null, progress, ct), ct);
+            var result = await WithTaskReaderAsync(level,
+                reader => passwords.RetryAsync(() => reader.TestAsync(null, progress, ct), nothingDone: r => r.Tested == 0), ct);
             if (!result.Success)
                 throw new InvalidDataException($"{result} İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}");
             return result.ToString();
-        }));
+        }, ArchiveTaskKind.Test));
         return new ShellJob { Task = task, Subject = level.Label, Verb = "test edildi", Notify = false };
     }
 
-    private ShellJob Extract(IReadOnlyList<int>? indices, string destination)
+    /// <param name="newFolder">Hedef bu iş için açılan yeni bir klasör: hiçbir dosya çıkmazsa boş bırakılmaz, silinir.</param>
+    private ShellJob Extract(IReadOnlyList<int>? indices, string destination, bool newFolder = false)
     {
         var level = Current;
-        var title = indices is null ? $"Çıkar: {level.Label}" : $"Çıkar: {indices.Count:N0} öğe ({level.Label})";
+        var title = $"Çıkarma: {level.Label}";
         // İndeksler değil yollar saklanır: görev sırada beklerken arşiv düzenlenirse (silme indeksleri kaydırır)
         // görev çalıştığı andaki dosyada doğru girdileri bulur.
         var paths = indices?.Select(i => level.Reader.Entries[i].Path).ToHashSet(StringComparer.Ordinal);
@@ -325,20 +339,24 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
                 IReadOnlyCollection<int>? current = paths is null
                     ? null
                     : [.. reader.Entries.Where(e => paths.Contains(e.Path)).Select(e => e.Index)];
-                return reader.ExtractAsync(current, options, progress, ct);
+                return passwords.RetryAsync(
+                    () => SmartExtract.CleanUpOnFailureAsync(newFolder ? destination : null,
+                        () => reader.ExtractAsync(current, options, progress, ct)),
+                    nothingDone: r => r.Extracted == 0);
             }, ct);
 
             if (result.Failed.Count == 0 && SettingsStore.Current.RevealAfterExtract && Directory.Exists(destination))
                 Notifications.Reveal(destination);
 
-            var summary = $"{result} → {destination}";
+            progress.ResultPath = destination;
+            var summary = result.ToString();
             if (result.Blocked.Count > 0)
                 summary += $" Engellenen: {result.Blocked[0].EntryPath} ({result.Blocked[0].Reason})";
             // Bazı dosyalar çıkarılamadıysa görev başarısız sayılır: ilerleme penceresi açık kalır ve hatayı gösterir.
             if (result.Failed.Count > 0)
                 throw new IOException($"{summary} İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}");
             return summary;
-        }));
+        }, ArchiveTaskKind.Extract));
         return new ShellJob { Task = task, Subject = level.Label, Verb = "çıkarıldı", RevealPath = destination, Notify = false };
     }
 
@@ -351,7 +369,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         if (!string.Equals(level.Reader.ArchivePath, ArchivePath, StringComparison.OrdinalIgnoreCase))
             return await work(level.Reader);
 
-        await using var fresh = await opener.OpenAsync(ArchivePath, OpenOptions, ct);
+        await using var fresh = await passwords.RetryAsync(() => opener.OpenAsync(ArchivePath, OpenOptions, ct));
         return await work(fresh);
     }
 
@@ -402,23 +420,23 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
     public ArchiveTask DeleteSelection()
     {
         var paths = _selection.Select(s => s.Path).ToList();
-        return Edit($"Siliniyor: {paths.Count:N0} öğe", new ArchiveUpdate { Delete = paths },
-            $"{paths.Count:N0} öğe silindi");
+        return Edit($"Silme: {paths.Count:N0} öğe", new ArchiveUpdate { Delete = paths },
+            $"{paths.Count:N0} öğe arşivden silindi.");
     }
 
     public ArchiveTask Rename(EntryItem item, string newName) =>
-        Edit($"Yeniden adlandırılıyor: {item.Item.Name}",
+        Edit($"Yeniden adlandırma: {item.Item.Name}",
             new ArchiveUpdate { Rename = new Dictionary<string, string> { [item.Path] = newName } },
-            $"{item.Item.Name} → {newName}");
+            $"Yeni adı: {newName}");
 
     /// <summary>Diskten dosya veya klasörleri o anki klasöre ekler; aynı adlı dosyalarda ne yapılacağı <paramref name="onConflict"/>.</summary>
     public ArchiveTask Add(IReadOnlyList<string> paths, ConflictPolicy onConflict = ConflictPolicy.Replace)
     {
         var folder = Current.Folder;
-        var where = folder.Length == 0 ? "köke" : $"{folder}/ klasörüne";
-        return Edit($"Ekleniyor: {paths.Count:N0} öğe",
+        var where = folder.Length == 0 ? "arşive" : $"{folder} klasörüne";
+        return Edit($"Ekleme: {paths.Count:N0} öğe",
             new ArchiveUpdate { Add = paths, AddToFolder = folder, OnConflict = onConflict },
-            $"{paths.Count:N0} öğe {where} eklendi");
+            $"{paths.Count:N0} öğe {where} eklendi.");
     }
 
     /// <summary>
@@ -433,7 +451,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
 
         return Track(tasks.Enqueue(title, async (progress, ct) =>
         {
-            using var pending = await engine.PrepareUpdateAsync(path, update, OpenOptions, progress, ct);
+            using var pending = await passwords.RetryAsync(() => engine.PrepareUpdateAsync(path, update, OpenOptions, progress, ct));
             var folder = "";
             await OnUiAsync(ui, async () =>
             {
@@ -451,7 +469,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
                 await OnUiAsync(ui, () => ReloadAsync(folder), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
             }
             return done;
-        }));
+        }, ArchiveTaskKind.Edit));
     }
 
     private async Task CloseLevelsAsync()
@@ -496,6 +514,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(CanRename));
         OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(ExtractLabel));
     }
 
     /// <summary>Görev thread'inden UI thread'inde iş çalıştırıp bitmesini bekler.</summary>
@@ -603,9 +622,9 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
         {
             var files = group.Select(e => e.FilePath).ToList();
             var names = string.Join(", ", group.Select(e => Path.GetFileName(e.EntryPath)));
-            Edit($"Güncelleniyor: {names}",
+            Edit($"Güncelleme: {names}",
                 new ArchiveUpdate { Add = files, AddToFolder = group.Key, OnConflict = ConflictPolicy.Replace },
-                $"{names} arşivde güncellendi");
+                $"{names} arşivde güncellendi.");
         }
         foreach (var edit in pending)
             edit.Accept();
@@ -745,6 +764,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
             Items.Add(new EntryItem(item));
         _selection = [];
         OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(ExtractLabel));
         UpdateSelectionStatus();
         NotifyListState();
     }
@@ -795,61 +815,46 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, I
     private string Header(string label, SortColumn column) =>
         _sort == column ? $"{label} {(_descending ? "▼" : "▲")}" : label;
 
-    /// <summary>Durum satırına 7-Zip'in açılış uyarısını ekler (eksik cilt gibi sorunlar gözden kaçmasın).</summary>
-    private static string WithWarnings(IArchiveReader reader, string status) =>
-        reader.Warnings.Count == 0 ? status : $"{status} · ⚠ {reader.Warnings[0]}";
+    private static long? ArchiveSize(IArchiveReader reader)
+    {
+        try
+        {
+            return new FileInfo(reader.ArchivePath).Length;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
 
     private static string Summarize(IArchiveReader reader)
     {
         var files = reader.Entries.Where(e => !e.IsDirectory).ToList();
-        var parts = new List<string> { reader.FormatName };
-        // En çok kullanılan yöntem (7z'de "LZMA2:24" gibi sözlük boyutu da gelir; özet için kısaltılmaz).
-        if (files.Where(f => !string.IsNullOrEmpty(f.Method)).GroupBy(f => f.Method).MaxBy(g => g.Count())?.Key is { } method)
-            parts.Add(method);
-        if (reader.IsSolid)
-            parts.Add("solid");
-        if (files.Any(f => f.IsEncrypted))
-            parts.Add("şifreli");
-        parts.Add($"{files.Count:N0} dosya");
-
         var total = files.Sum(f => f.Size);
-        long? archiveSize = null;
-        try
-        {
-            archiveSize = new FileInfo(reader.ArchivePath).Length;
-        }
-        catch (IOException)
-        {
-        }
-        parts.Add(archiveSize is { } size && total > 0
-            ? $"{ByteSize.Format(total)} → {ByteSize.Format(size)} (%{100.0 * size / total:0})"
-            : ByteSize.Format(total));
+        var parts = new List<string> { $"{files.Count:N0} dosya", ByteSize.Format(total) };
+        if (ArchiveSize(reader) is { } size && total > 0)
+            parts.Add($"arşivde {ByteSize.Format(size)} (%{100.0 * size / total:0})");
+        if (files.Any(f => f.IsEncrypted))
+            parts.Add("parolalı");
         return string.Join("  ·  ", parts);
     }
 
+    /// <summary>⋯ menüsündeki "Arşiv bilgisi": teknik ayrıntıların tek yeri.</summary>
     private static string DescribeArchive(IArchiveReader reader)
     {
-        var files = reader.Entries.Count(e => !e.IsDirectory);
-        var total = reader.Entries.Sum(e => e.Size);
-        var encrypted = reader.Entries.Any(e => e.IsEncrypted);
-        var lines = new List<string>
-        {
-            $"Format: {reader.FormatName}",
-            $"Motor: {reader.EngineName}",
-            $"Dosya: {files:N0}",
-            $"Toplam: {ByteSize.Format(total)}",
-            $"Solid: {(reader.IsSolid ? "evet" : "hayır")}",
-            $"Şifreli girdi: {(encrypted ? "var" : "yok")}",
-        };
-        foreach (var warning in reader.Warnings)
-            lines.Add($"⚠ {warning}");
-        try
-        {
-            lines.Insert(4, $"Arşiv: {ByteSize.Format(new FileInfo(reader.ArchivePath).Length)}");
-        }
-        catch (IOException)
-        {
-        }
+        var files = reader.Entries.Where(e => !e.IsDirectory).ToList();
+        var lines = new List<string> { $"Biçim: {reader.FormatName}" };
+        // En çok kullanılan yöntem (7z'de "LZMA2:24" gibi sözlük boyutu da gelir).
+        if (files.Where(f => !string.IsNullOrEmpty(f.Method)).GroupBy(f => f.Method).MaxBy(g => g.Count())?.Key is { } method)
+            lines.Add($"Yöntem: {method}");
+        lines.Add($"Tek blok (solid): {(reader.IsSolid ? "evet" : "hayır")}");
+        lines.Add($"Parola: {(files.Any(f => f.IsEncrypted) ? "var" : "yok")}");
+        lines.Add($"Dosya sayısı: {files.Count:N0}");
+        lines.Add($"Açılmış boyut: {ByteSize.Format(files.Sum(f => f.Size))}");
+        if (ArchiveSize(reader) is { } size)
+            lines.Add($"Arşiv boyutu: {ByteSize.Format(size)}");
+        lines.Add($"Açan motor: {reader.EngineName}");
+        lines.AddRange(reader.Warnings.Select(warning => $"⚠ {warning}"));
         return string.Join('\n', lines);
     }
 

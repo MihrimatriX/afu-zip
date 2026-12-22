@@ -1,7 +1,9 @@
+using AfuZip.App.Services;
 using AfuZip.App.ViewModels;
 using AfuZip.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
 
 namespace AfuZip.App.Views;
@@ -9,10 +11,9 @@ namespace AfuZip.App.Views;
 /// <summary>"Arşiv oluştur" diyaloğunun içeriği. Diyaloğun kendisi <see cref="ShowAsync"/> ile kurulur.</summary>
 public sealed partial class CreateArchivePanel : UserControl
 {
-    private readonly Func<nint> _windowHandle;
+    private const double PreferredWidth = 700;
 
-    // Kaydetme seçicisi seçilen yolda boş bir dosya oluşturur; vazgeçilirse silinir.
-    private string? _placeholder;
+    private readonly Func<nint> _windowHandle;
 
     public CreateArchivePanel(CreateArchiveViewModel viewModel, Func<nint> windowHandle)
     {
@@ -27,29 +28,50 @@ public sealed partial class CreateArchivePanel : UserControl
     public static async Task<CreateRequest?> ShowAsync(XamlRoot root, Func<nint> windowHandle, CreateArchiveViewModel viewModel)
     {
         var panel = new CreateArchivePanel(viewModel, windowHandle);
+        // Dar pencerede kartlar alt alta geçer; diyalog pencereden taşmaz.
+        void Fit() => panel.Width = Math.Clamp(root.Size.Width - 96, 280, PreferredWidth);
+        void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Fit();
+        Fit();
+        root.Changed += OnRootChanged;
         var dialog = new ContentDialog
         {
             XamlRoot = root,
             Title = "Arşiv oluştur",
             Content = panel,
             PrimaryButtonText = "Oluştur",
-            CloseButtonText = "İptal",
+            CloseButtonText = "Vazgeç",
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = viewModel.IsValid,
         };
         // Varsayılan 548 px preset kartlarına dar geliyor.
         dialog.Resources["ContentDialogMaxWidth"] = 760.0;
+        // Dosyalar belliyse geriye kalan tek soru ad (yazmaya başlamak yeter); değilse önce dosya eklenir.
+        dialog.Opened += (_, _) =>
+        {
+            if (viewModel.HasSources)
+            {
+                panel.NameBox.Focus(FocusState.Programmatic);
+                panel.NameBox.SelectAll();
+            }
+            else
+            {
+                panel.AddFilesButton.Focus(FocusState.Programmatic);
+            }
+        };
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CreateArchiveViewModel.IsValid))
                 dialog.IsPrimaryButtonEnabled = viewModel.IsValid;
         };
 
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-            return viewModel.BuildRequest();
-
-        panel.DeletePlaceholder();
-        return null;
+        try
+        {
+            return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? viewModel.BuildRequest() : null;
+        }
+        finally
+        {
+            root.Changed -= OnRootChanged;
+        }
     }
 
     private async void OnAddFiles(object sender, RoutedEventArgs e)
@@ -58,7 +80,7 @@ public sealed partial class CreateArchivePanel : UserControl
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandle());
         picker.FileTypeFilter.Add("*");
         foreach (var file in await picker.PickMultipleFilesAsync())
-            AddSource(file.Path);
+            ViewModel.AddSource(file.Path);
     }
 
     private async void OnAddFolder(object sender, RoutedEventArgs e)
@@ -67,52 +89,56 @@ public sealed partial class CreateArchivePanel : UserControl
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandle());
         picker.FileTypeFilter.Add("*");
         if (await picker.PickSingleFolderAsync() is { } folder)
-            AddSource(folder.Path);
+            ViewModel.AddSource(folder.Path);
     }
 
-    private void OnRemoveSources(object sender, RoutedEventArgs e)
+    private void OnRemoveSource(object sender, RoutedEventArgs e)
     {
-        foreach (var path in SourceList.SelectedItems.OfType<string>().ToList())
-            ViewModel.Sources.Remove(path);
+        if (((FrameworkElement)sender).Tag is SourceRow row)
+            ViewModel.Sources.Remove(row);
+    }
+
+    private void OnSourcesDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+            return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = "Listeye ekle";
+        e.Handled = true;
+    }
+
+    private async void OnSourcesDrop(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+            return;
+        e.Handled = true;
+        var deferral = e.GetDeferral();
+        try
+        {
+            foreach (var item in await e.DataView.GetStorageItemsAsync())
+            {
+                if (!string.IsNullOrEmpty(item.Path))
+                    ViewModel.AddSource(item.Path);
+            }
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    private void OnUseFreeName(object sender, RoutedEventArgs e)
+    {
+        ViewModel.UseFreeName();
+        NameBox.Focus(FocusState.Programmatic);
     }
 
     private async void OnBrowseTarget(object sender, RoutedEventArgs e)
     {
-        var format = ViewModel.Format;
-        var picker = new FileSavePicker
-        {
-            SuggestedFileName = Path.GetFileName(ArchiveNaming.ReplaceExtension(ViewModel.TargetPath, "")) is { Length: > 0 } name
-                ? name
-                : "Arşiv",
-        };
+        var picker = new FolderPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandle());
-        picker.FileTypeChoices.Add($"{format.Label} arşivi", [format.Extension]);
-        if (await picker.PickSaveFileAsync() is { } file)
-        {
-            // Seçici dosyayı boş olarak oluşturur; asıl arşiv geçici adla yazılıp üzerine taşınır.
-            DeletePlaceholder();
-            if (new FileInfo(file.Path) is { Exists: true, Length: 0 })
-                _placeholder = file.Path;
-            ViewModel.TargetPath = file.Path;
-        }
-    }
-
-    private void DeletePlaceholder()
-    {
-        try
-        {
-            if (_placeholder is not null && new FileInfo(_placeholder) is { Exists: true, Length: 0 })
-                File.Delete(_placeholder);
-        }
-        catch (IOException)
-        {
-        }
-        _placeholder = null;
-    }
-
-    private void AddSource(string path)
-    {
-        if (!ViewModel.Sources.Contains(path, StringComparer.OrdinalIgnoreCase))
-            ViewModel.Sources.Add(path);
+        picker.FileTypeFilter.Add("*");
+        if (await picker.PickSingleFolderAsync() is { } folder)
+            ViewModel.TargetFolder = folder.Path;
     }
 }

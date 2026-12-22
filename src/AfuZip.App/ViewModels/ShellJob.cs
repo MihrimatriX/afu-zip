@@ -34,11 +34,25 @@ public sealed class ShellJob : ObservableObject
 
     public bool CanReveal => Task.State == ArchiveTaskState.Completed && RevealPath is { } path && (Directory.Exists(path) || File.Exists(path));
 
+    /// <summary>Fermuarın altındaki satır: "Sıkıştırılıyor · 85 MB/sn · 12 sn kaldı"; bitince sonuç.</summary>
+    public string Line => Task.State != ArchiveTaskState.Running ? Task.DetailText
+        : Task.DetailText.Length == 0 ? Phase : $"{Phase} · {Task.DetailText}";
+
+    private string Phase => Task.Kind switch
+    {
+        ArchiveTaskKind.Extract => "Çıkarılıyor",
+        ArchiveTaskKind.Test => "Test ediliyor",
+        ArchiveTaskKind.Edit => "Arşiv güncelleniyor",
+        _ => "Sıkıştırılıyor",
+    };
+
     public bool IsFailed => Task.State == ArchiveTaskState.Failed;
     public bool IsNotFailed => !IsFailed;
 
     private void OnTaskChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(ArchiveTask.DetailText))
+            OnPropertyChanged(nameof(Line));
         if (e.PropertyName != nameof(ArchiveTask.State))
             return;
         OnPropertyChanged(nameof(CanReveal));
@@ -55,15 +69,18 @@ public sealed class ShellActions(ArchiveOpener opener, TaskQueue queue, UiPasswo
     {
         var name = Path.GetFileName(archivePath);
         var job = new ShellJob { Subject = name, Verb = "çıkarıldı" };
-        job.Task = queue.Enqueue($"Çıkarılıyor: {name}", async (task, ct) =>
+        job.Task = queue.Enqueue($"Çıkarma: {name}", async (task, ct) =>
         {
-            await using var reader = await opener.OpenAsync(archivePath, new OpenOptions(Passwords: passwords), ct);
+            await using var reader = await passwords.RetryAsync(() => opener.OpenAsync(archivePath, new OpenOptions(Passwords: passwords), ct));
             var baseDirectory = Path.GetDirectoryName(archivePath)!;
             var destination = toNewFolder || SettingsStore.Current.ExtractHere == ExtractHereMode.AlwaysFolder
                 ? SmartExtract.FolderFor(name, baseDirectory)
                 : SmartExtract.ResolveDestination(name, reader.Entries, baseDirectory);
 
-            var result = await reader.ExtractAsync(null, new ExtractionOptions(destination) { Passwords = passwords }, task, ct);
+            var result = await passwords.RetryAsync(
+                () => SmartExtract.CleanUpOnFailureAsync(destination == baseDirectory ? null : destination,
+                    () => reader.ExtractAsync(null, new ExtractionOptions(destination) { Passwords = passwords }, task, ct)),
+                nothingDone: r => r.Extracted == 0);
             // Tek kök klasör arşivin yanına çıktıysa klasörün kendisi gösterilir, üst klasör değil.
             job.RevealPath = destination == baseDirectory && SingleRoot(reader.Entries) is { } root
                 ? Path.Combine(baseDirectory, SafePath.SanitizeSegment(root))
@@ -73,25 +90,26 @@ public sealed class ShellActions(ArchiveOpener opener, TaskQueue queue, UiPasswo
                 throw new IOException($"{result} İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}");
             if (SettingsStore.Current.RevealAfterExtract)
                 Notifications.Reveal(job.RevealPath);
+            task.ResultPath = job.RevealPath;
             return result.Blocked.Count > 0
                 ? $"{result} Engellenen: {result.Blocked[0].EntryPath} ({result.Blocked[0].Reason})"
-                : $"{result} → {job.RevealPath}";
-        });
+                : result.ToString();
+        }, ArchiveTaskKind.Extract);
         return job;
     }
 
     public ShellJob Test(string archivePath)
     {
         var name = Path.GetFileName(archivePath);
-        var job = new ShellJob { Subject = name, Verb = "test edildi, hata yok" };
+        var job = new ShellJob { Subject = name, Verb = "test edildi" };
         job.Task = queue.Enqueue($"Test: {name}", async (task, ct) =>
         {
-            await using var reader = await opener.OpenAsync(archivePath, new OpenOptions(Passwords: passwords), ct);
-            var result = await reader.TestAsync(null, task, ct);
+            await using var reader = await passwords.RetryAsync(() => opener.OpenAsync(archivePath, new OpenOptions(Passwords: passwords), ct));
+            var result = await passwords.RetryAsync(() => reader.TestAsync(null, task, ct), nothingDone: r => r.Tested == 0);
             if (!result.Success)
                 throw new InvalidDataException($"{result} İlk hata: {result.Failed[0].EntryPath}: {result.Failed[0].Reason}");
             return result.ToString();
-        });
+        }, ArchiveTaskKind.Test);
         return job;
     }
 
@@ -101,11 +119,12 @@ public sealed class ShellActions(ArchiveOpener opener, TaskQueue queue, UiPasswo
         var target = ArchiveNaming.Unique(ArchiveNaming.DefaultTarget(sources, ArchiveNaming.ExtensionFor(preset)));
         var name = Path.GetFileName(target);
         var job = new ShellJob { Subject = name, Verb = "oluşturuldu", RevealPath = target };
-        job.Task = queue.Enqueue($"Sıkıştırılıyor: {name}", async (task, ct) =>
+        job.Task = queue.Enqueue($"Sıkıştırma: {name}", async (task, ct) =>
         {
             var engine = router.Resolve(preset.Format, Capability.Write);
             await engine.CreateAsync(new CreateRequest(target, sources, preset), task, ct);
-            return $"{name} oluşturuldu · {ByteSize.Format(new FileInfo(target).Length)} · {preset.DisplayName}";
+            task.ResultPath = target;
+            return $"Arşiv hazır: {ByteSize.Format(new FileInfo(target).Length)}.";
         });
         return job;
     }

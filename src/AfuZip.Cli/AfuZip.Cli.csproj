@@ -6,6 +6,7 @@
     <RootNamespace>AfuZip.Cli</RootNamespace>
     <AssemblyName>afuzip</AssemblyName>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <BundleEngine>true</BundleEngine>
   </PropertyGroup>
 
   <ItemGroup>

@@ -49,9 +49,9 @@ public sealed class MainViewModel : ObservableObject
                 NotifyTasks();
                 // Durum çubuğu olmadığı için biten iş kısa bir bildirimle duyurulur.
                 if (task.State == ArchiveTaskState.Completed)
-                    Notice?.Invoke(task.StatusText, NoticeKind.Success);
+                    Notice?.Invoke(task.StatusText, NoticeKind.Success, task.ResultPath);
                 else if (task.State == ArchiveTaskState.Failed)
-                    Notice?.Invoke($"{task.Title}: {task.StatusText}", NoticeKind.Error);
+                    Notice?.Invoke(task.StatusText, NoticeKind.Error, null);
             }
             else if (e.PropertyName == nameof(ArchiveTask.Percent))
             {
@@ -75,13 +75,13 @@ public sealed class MainViewModel : ObservableObject
 
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
 
-    /// <summary>Pencerenin altında kısa süre görünen bildirim (hata, biten iş, uyarı).</summary>
-    public event Action<string, NoticeKind>? Notice;
+    /// <summary>Pencerenin altında kısa süre görünen bildirim (hata, biten iş, uyarı); son değer "Klasörü aç" düğmesinin yolu.</summary>
+    public event Action<string, NoticeKind, string?>? Notice;
 
     public void Report(string message, NoticeKind kind = NoticeKind.Info)
     {
         Status = message;
-        Notice?.Invoke(message, kind);
+        Notice?.Invoke(message, kind, null);
     }
     public bool IsBusy { get => _isBusy; private set => SetProperty(ref _isBusy, value); }
 
@@ -123,7 +123,8 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (ArchivePasswordException ex)
         {
-            Report(ex.WasProvided ? "Parola yanlış; arşiv açılamadı." : "Parola girilmedi; arşiv açılamadı.", NoticeKind.Error);
+            Report(ex.WasProvided ? "Parola yanlış; arşiv açılamadı." : "Parola girilmedi, arşiv açılmadı.",
+                ex.WasProvided ? NoticeKind.Error : NoticeKind.Info);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -143,7 +144,7 @@ public sealed class MainViewModel : ObservableObject
         return null;
     }
 
-    private void OnTabNotice(string message, NoticeKind kind) => Notice?.Invoke(message, kind);
+    private void OnTabNotice(string message, NoticeKind kind) => Notice?.Invoke(message, kind, null);
 
     public async Task CloseTabAsync(ArchiveTabViewModel tab)
     {
@@ -167,7 +168,7 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Oluşturma diyaloğu ayarlardaki varsayılan hazır ayarla ve "bitince aç" tercihiyle açılır.</summary>
     public CreateArchiveViewModel NewCreateArchive(IEnumerable<string> sources)
     {
-        var viewModel = new CreateArchiveViewModel(sources, _sevenZip.IsAvailable, _sevenZip.HasZstd);
+        var viewModel = new CreateArchiveViewModel(sources, _sevenZip.IsAvailable ? _sevenZip.CanWrite : null);
         var settings = SettingsStore.Current;
         var preferred = viewModel.Presets.ToList()
             .FindIndex(p => p.IsAvailable && string.Equals(p.Preset.Id, settings.DefaultPreset, StringComparison.OrdinalIgnoreCase));
@@ -182,7 +183,7 @@ public sealed class MainViewModel : ObservableObject
     {
         var ui = SynchronizationContext.Current;
         var name = Path.GetFileName(request.ArchivePath);
-        var created = _queue.Enqueue($"Oluşturuluyor: {name}", async (task, ct) =>
+        var created = _queue.Enqueue($"Sıkıştırma: {name}", async (task, ct) =>
         {
             var needed = Capability.Write | (request.Password is null ? Capability.None : Capability.Encrypt);
             var engine = _router.Resolve(request.Preset.Format, needed);
@@ -199,7 +200,8 @@ public sealed class MainViewModel : ObservableObject
 
             if (openWhenDone && ui is not null)
                 ui.Post(_ => _ = OpenAsync(first), null);
-            return $"{name} oluşturuldu · {ByteSize.Format(size)} · {engine.Name}";
+            task.ResultPath = first;
+            return $"{name} hazır: {ByteSize.Format(size)}.";
         });
         _created.Add(created);
         return created;

@@ -11,7 +11,6 @@ env:
 
 jobs:
   windows:
-    # windows-latest imajında 7-Zip kurulu: 7z.dll testleri (Faz 0 çıkış kriteri) burada gerçekten çalışır.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -20,15 +19,18 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # Testler ve uygulama, dağıtılan pakettekiyle aynı 7z.dll'i kullanır (imajdaki 7-Zip kurulumunu değil).
-      - name: 7-Zip motoru
+      # artifacts/engine/<mimari>: Directory.Build.targets motorları buradan testlerin, CLI'nin ve uygulamanın çıktısına
+      # kopyalar. Her şey dağıtılan paketteki DLL'lerle çalışır (imajdaki 7-Zip kurulumuyla değil).
+      - name: Arşiv motorları (7-Zip ve 7-Zip ZS)
         shell: pwsh
         run: |
-          ./tools/fetch-engine.ps1 -Platform x64 -Out "$env:RUNNER_TEMP/engine"
-          "AFUZIP_7Z_DLL=$env:RUNNER_TEMP\engine\7z.dll" >> $env:GITHUB_ENV
+          ./tools/fetch-engine.ps1 -Platform x64
+          ./tools/fetch-engine.ps1 -Platform ARM64
 
-      - name: Testler (7-Zip motoru dahil)
+      # AFUZIP_EXPECT_ZSTD=1: ek motorun testleri atlanamaz, DLL yüklenmezse başarısız olur.
+      - name: Testler (arşiv motorları dahil)
         env:
+          AFUZIP_EXPECT_ZSTD: '1'
           AFUZIP_MATRIX_REPORT: ${{ runner.temp }}/matrix.md
         run: dotnet test --project tests/AfuZip.Tests -c Release
 
@@ -72,6 +74,31 @@ jobs:
           dotnet run --project src/AfuZip.Cli -c Release -- d smoke/test.7z kaynak/gül.txt
           if ($LASTEXITCODE -ne 0) { throw "silme başarısız" }
           dotnet run --project src/AfuZip.Cli -c Release -- l smoke/test.7z
+
+      # Ek motor uygulamanın klasöründen yüklenmeli; Fast LZMA2 ile yapılan arşivi resmî 7-Zip de açabilmeli.
+      - name: CLI duman testi (ek motor)
+        shell: pwsh
+        run: |
+          $formats = dotnet run --project src/AfuZip.Cli -c Release -- formats
+          $formats | Write-Host
+          if (-not ($formats -match 'ek motor : .*7z-zs\.dll')) { throw "Paketteki ek motor yüklenmedi" }
+          New-Item -ItemType Directory -Force zs/kaynak | Out-Null
+          1..2000 | ForEach-Object { "satır $_ çağrı ışığı söndürdü" } | Set-Content zs/kaynak/metin.txt
+          foreach ($a in @('hizli.7z', 'fast', 'ZSTD'), @('dengeli.7z', 'balanced', 'LZMA2'), @('maksimum.7z', 'max', 'LZMA2'), @('gelistirici.tar.zst', 'dev', $null)) {
+            $file = "zs/$($a[0])"
+            dotnet run --project src/AfuZip.Cli -c Release -- a $file zs/kaynak -m $a[1]
+            if ($LASTEXITCODE -ne 0) { throw "$($a[1]) preseti başarısız" }
+            dotnet run --project src/AfuZip.Cli -c Release -- t $file
+            if ($LASTEXITCODE -ne 0) { throw "$file testi başarısız" }
+            if ($a[2]) {
+              $list = dotnet run --project src/AfuZip.Cli -c Release -- l $file
+              if (-not ($list -match "$($a[2]).*metin\.txt")) { $list | Write-Host; throw "$($a[1]) preseti $($a[2]) kullanmadı" }
+            }
+          }
+          foreach ($file in 'zs/dengeli.7z', 'zs/maksimum.7z') {
+            & "C:\Program Files\7-Zip\7z.exe" t $file | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "$file resmî 7-Zip ile açılmadı" }
+          }
 
       - name: Uygulama (x64)
         run: dotnet build src/AfuZip.App -c Release -p:Platform=x64
@@ -161,7 +188,6 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $bin = (Get-ChildItem src/AfuZip.App/bin/x64/Release -Recurse -Filter AfuZip.exe | Select-Object -First 1).DirectoryName
-          Copy-Item "$env:RUNNER_TEMP/engine/*" $bin
           & $iscc /Q /DAppVersion=0.0.1 /DArch=x64 "/DSourceDir=$bin" installer/AfuZip.iss
           if ($LASTEXITCODE) { throw "Kurulum programı derlenemedi" }
           Get-ChildItem artifacts/*.exe | Format-Table Name, Length
@@ -174,7 +200,7 @@ jobs:
           $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Kurulum çıkış kodu $($p.ExitCode)" }
           $app = Join-Path $env:LOCALAPPDATA 'Programs\AFU Zip'
-          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', 'unins000.exe') {
+          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7z-zs.dll', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "Kurulumda eksik: $f" }
           }
           $handler = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\*\shell\AfuZip').ExplorerCommandHandler
@@ -189,75 +215,6 @@ jobs:
           if (Test-Path -LiteralPath 'HKCU:\Software\Classes\*\shell\AfuZip') { throw "Kaldırınca Explorer menüsü kaldı" }
           if (Test-Path (Join-Path $app 'AfuZip.exe')) { throw "Kaldırınca program dosyaları kaldı" }
           Write-Host "Kurulum ve kaldırma çalıştı"
-
-  windows-7zip-zs:
-    # 7-Zip ZS kuruluysa uygulama onun 7z.dll'ini seçer (Zstandard, Brotli, LZ4...): "Hızlı" ve "Geliştirici" presetleri
-    # ancak onunla gerçek ZSTD kullanır. Testlerin tamamı bu DLL ile de koşar; AFUZIP_EXPECT_ZSTD=1 iken ZSTD testleri
-    # atlanmaz, başarısız olur.
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - name: 7-Zip ZS kur
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/mcmilk/7-Zip-zstd/releases/latest' `
-            -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
-          $asset = $release.assets | Where-Object { $_.name -like '*-x64.exe' } | Select-Object -First 1
-          if (-not $asset) { $release.assets.name | Write-Host; throw "7-Zip ZS x64 kurulum dosyası bulunamadı" }
-          Write-Host "7-Zip ZS $($release.tag_name): $($asset.name)"
-          $setup = Join-Path $env:RUNNER_TEMP $asset.name
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $setup
-          $p = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -Wait
-          if ($p.ExitCode -ne 0) { throw "7-Zip ZS kurulum çıkış kodu $($p.ExitCode)" }
-          # Uygulamanın aradığı konum (SevenZipLibrary.CandidatePaths): ortam değişkeni olmadan da bulunmalı.
-          $dll = Join-Path $env:ProgramFiles '7-Zip-Zstandard\7z.dll'
-          if (-not (Test-Path $dll)) {
-            Get-ChildItem $env:ProgramFiles -Filter 7z.dll -Recurse -Depth 1 | ForEach-Object FullName | Write-Host
-            throw "7-Zip ZS beklenen yere kurulmadı: $dll"
-          }
-
-      - name: Testler (7-Zip ZS motoru)
-        env:
-          AFUZIP_EXPECT_ZSTD: '1'
-          AFUZIP_MATRIX_REPORT: ${{ runner.temp }}/matrix-zs.md
-        run: dotnet test --project tests/AfuZip.Tests -c Release
-
-      - name: Sıkıştırma matrisi özeti (7-Zip ZS)
-        if: always()
-        shell: pwsh
-        run: |
-          $report = "$env:RUNNER_TEMP/matrix-zs.md"
-          if (Test-Path $report) { Get-Content $report | Tee-Object -Variable lines | Write-Host; $lines >> $env:GITHUB_STEP_SUMMARY }
-
-      # Ortam değişkeni olmadan: CLI 7-Zip ZS'yi kendisi bulmalı ve Hızlı/Geliştirici presetleri gerçekten ZSTD yazmalı.
-      - name: CLI duman testi (Zstandard)
-        shell: pwsh
-        run: |
-          $formats = dotnet run --project src/AfuZip.Cli -c Release -- formats
-          $formats | Write-Host
-          if (-not ($formats -match '7-Zip-Zstandard')) { throw "CLI 7-Zip ZS'yi bulmadı" }
-          New-Item -ItemType Directory -Force zs/kaynak | Out-Null
-          1..2000 | ForEach-Object { "satır $_ çağrı ışığı söndürdü" } | Set-Content zs/kaynak/metin.txt
-          dotnet run --project src/AfuZip.Cli -c Release -- a zs/hizli.7z zs/kaynak -m fast
-          if ($LASTEXITCODE -ne 0) { throw "Hızlı preset başarısız" }
-          dotnet run --project src/AfuZip.Cli -c Release -- a zs/gelistirici.tar.zst zs/kaynak -m dev
-          if ($LASTEXITCODE -ne 0) { throw "Geliştirici preset başarısız" }
-          foreach ($a in 'zs/hizli.7z', 'zs/gelistirici.tar.zst') {
-            dotnet run --project src/AfuZip.Cli -c Release -- t $a
-            if ($LASTEXITCODE -ne 0) { throw "$a testi başarısız" }
-          }
-          $info = & "$env:ProgramFiles\7-Zip-Zstandard\7z.exe" l -slt zs/hizli.7z
-          if (-not ($info -match 'Method = .*ZSTD')) { $info; throw "Hızlı preset ZSTD kullanmadı" }
-          Write-Host "Hızlı: $($info -match 'Method =' | Select-Object -First 1)"
 
   linux:
     # Yönetilen motor ve güvenlik testleri platformdan bağımsızdır.
