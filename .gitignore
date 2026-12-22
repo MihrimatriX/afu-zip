@@ -14,3 +14,4 @@ AppPackages/
 BundleArtifacts/
 # 7-Zip ikilileri depoya girmez; tools/fetch-engine.ps1 indirir
 7z.dll
+7z-zs.dll

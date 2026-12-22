@@ -11,6 +11,9 @@
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
 
+    <!-- 7z.dll ve 7z-zs.dll çıktıya kopyalanır (Directory.Build.targets). -->
+    <BundleEngine>true</BundleEngine>
+
     <!-- Paketlenmemiş (unpackaged) ve Windows App SDK uygulamayla birlikte gelir: klasörden çalışır, kurulum gerekmez.
          Explorer menüsü HKCU kayıtlarıyla eklenir (Ayarlar); Windows 11'in yeni menüsü paket kimliği ister. -->
     <WindowsPackageType>None</WindowsPackageType>

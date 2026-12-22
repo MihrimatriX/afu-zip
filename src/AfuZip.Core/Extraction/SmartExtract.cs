@@ -36,6 +36,43 @@ public static partial class SmartExtract
     public static string FolderFor(string archiveFileName, string baseDirectory) =>
         UniqueDirectory(Path.Combine(baseDirectory, SafePath.SanitizeSegment(ArchiveStem(archiveFileName))));
 
+    /// <summary>
+    /// Çıkarma hiçbir dosya yazamadan biterse (yanlış parola, iptal, bozuk arşiv) bu iş için açılan klasörün boş
+    /// iskeletini siler; yoksa sonraki deneme "ad (2)" olurdu. İçinde tek bir dosya bile varsa hiçbir şeye dokunmaz.
+    /// </summary>
+    /// <param name="newFolder">Bu iş için açılan klasör; kullanıcının seçtiği ya da önceden var olan bir klasörse null.</param>
+    public static async Task<ExtractionResult> CleanUpOnFailureAsync(string? newFolder, Func<Task<ExtractionResult>> extract)
+    {
+        try
+        {
+            var result = await extract().ConfigureAwait(false);
+            if (result.Extracted == 0 && result.Failed.Count > 0)
+                RemoveEmpty(newFolder);
+            return result;
+        }
+        catch
+        {
+            RemoveEmpty(newFolder);
+            throw;
+        }
+    }
+
+    private static void RemoveEmpty(string? folder)
+    {
+        try
+        {
+            if (folder is null || !Directory.Exists(folder) || Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any())
+                return;
+            // Alttan yukarı ve özyinelemesiz: araya bir dosya girerse silme başarısız olur, dosya kalır.
+            foreach (var directory in Directory.GetDirectories(folder, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+                Directory.Delete(directory);
+            Directory.Delete(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     /// <summary>"yedek.tar.gz" → "yedek", "film.part1.rar" → "film", "proje.7z.001" → "proje".</summary>
     public static string ArchiveStem(string archiveFileName)
     {

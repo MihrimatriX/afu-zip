@@ -81,8 +81,9 @@ public class TaskQueueTests
     {
         var queue = new TaskQueue();
         var reported = 0;
-        var firstReported = new TaskCompletionSource();
-        var mayContinue = new TaskCompletionSource();
+        // Devamı SetResult'i çağıran test thread'inde çalışırsa duraklatmada o bekler ve test kilitlenir.
+        var firstReported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mayContinue = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var task = queue.Enqueue("çıkarma", (progress, ct) => Task.Run<string?>(async () =>
         {
             progress.Report(new ArchiveProgress(1, 3));

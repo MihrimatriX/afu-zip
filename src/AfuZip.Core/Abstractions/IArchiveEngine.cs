@@ -148,6 +148,7 @@ public sealed record OpenOptions(ArchiveFormat FormatHint = ArchiveFormat.Unknow
 /// <param name="EncryptHeaders">7z: dosya adları da şifrelenir; parolasız liste bile görülemez.</param>
 /// <param name="VolumeSize">Verilirse arşiv bu boyutta ciltlere bölünür (ad.7z.001, .002...).</param>
 /// <param name="Threads">null: işlemci sayısı kadar.</param>
+/// <param name="MemoryLimit">Sıkıştırmanın aşmayacağı bellek (bayt); null: boş belleğe göre (SystemResources.CompressionBudget).</param>
 public sealed record CreateRequest(
     string ArchivePath,
     IReadOnlyList<string> Sources,
@@ -155,4 +156,5 @@ public sealed record CreateRequest(
     string? Password = null,
     bool EncryptHeaders = false,
     long? VolumeSize = null,
-    int? Threads = null);
+    int? Threads = null,
+    long? MemoryLimit = null);

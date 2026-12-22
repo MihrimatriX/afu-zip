@@ -4,23 +4,56 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AfuZip.App.ViewModels;
 
-/// <summary>Preset kartı: kullanıcı codec yerine amaç seçer.</summary>
-/// <param name="MethodOverride">Yöntem bu 7z.dll'de yoksa kullanılacak olan (ana 7-Zip'te ZSTD → LZMA2).</param>
-public sealed record PresetOption(CompressionPreset Preset, bool IsAvailable, string? MethodOverride = null)
+/// <summary>Sıkıştırılacak bir dosya ya da klasör.</summary>
+public sealed record SourceRow(string FullPath)
 {
+    public bool IsFolder { get; } = Directory.Exists(FullPath);
+    public string Name => Path.GetFileName(Path.TrimEndingDirectorySeparator(FullPath)) is { Length: > 0 } name ? name : FullPath;
+    public string Folder => Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(FullPath)) ?? "";
+    public string Glyph => IsFolder ? "\uE8B7" : "\uE8A5";
+    public string RemoveLabel => $"{Name}: listeden çıkar";
+    public override string ToString() => Name;
+}
+
+/// <summary>Amaç kartı: kullanıcı codec yerine amaç seçer; kart o amaçla ne kadar yer ve süre gerekeceğini söyler.</summary>
+/// <param name="effective">Kurulu motorların gerçekten yazacağı ayarlar (ek motor yoksa ZSTD ve Fast LZMA2 yerine LZMA2).</param>
+public sealed class PresetOption(CompressionPreset preset, bool isAvailable, CompressionPreset effective) : ObservableObject
+{
+    private string _estimate = "";
+
+    public CompressionPreset Preset => preset;
+    public bool IsAvailable => isAvailable;
+    public CompressionPreset Effective => effective;
     public string Name => Preset.DisplayName;
-    public string Description => IsAvailable ? Preset.Description : $"{Preset.Description} (7-Zip ZS gerekir)";
-    public string Detail => $"{(Preset.TarWrapped ? "tar." : "")}{Preset.Format.DisplayName().ToLowerInvariant()} · {MethodOverride ?? Preset.Method} · {Preset.Level}";
+    public string Description => IsAvailable ? Preset.Description : "Kullanılamıyor: 7z-zs.dll eksik.";
+    public string Extension => ArchiveNaming.ExtensionFor(Preset);
+
+    /// <summary>"≈ 122 MB · 12 sn"; dosya eklenmediyse boş.</summary>
+    public string Estimate { get => _estimate; set => SetProperty(ref _estimate, value); }
+
+    /// <summary>Kartın ipucu: biçim, yöntem ve seviye.</summary>
+    public string Detail => $"{ArchiveNaming.ExtensionFor(Preset).TrimStart('.')} · " +
+                            $"{CompressionMethods.Find(Effective.Method)?.Name ?? Effective.Method} · {Effective.Level}";
     public double Opacity => IsAvailable ? 1 : 0.45;
+
+    /// <summary>Ekran okuyucu kartın adını buradan alır.</summary>
+    public override string ToString() => $"{Name}: {Description}";
 }
 
 /// <summary>Biçim seçeneği ve o biçimde kullanılabilen yöntemler.</summary>
-public sealed record FormatOption(string Label, string Extension, ArchiveFormat Format, bool TarWrapped, string[] Methods, int MaxLevel = 9)
+public sealed record FormatOption(string Label, string Extension, ArchiveFormat Format, bool TarWrapped,
+    IReadOnlyList<CompressionMethod> Methods)
 {
     public bool CanEncrypt => Format is ArchiveFormat.SevenZip or ArchiveFormat.Zip && !TarWrapped;
     public bool CanEncryptHeaders => Format == ArchiveFormat.SevenZip;
     public bool CanSolid => Format == ArchiveFormat.SevenZip;
     public bool HasLevels => Format != ArchiveFormat.Tar;
+    public override string ToString() => Label;
+}
+
+/// <summary>Sözlük seçeneği; <paramref name="Bytes"/> null: seviyenin kendi sözlüğü.</summary>
+public sealed record SizeOption(string Label, long? Bytes)
+{
     public override string ToString() => Label;
 }
 
@@ -32,17 +65,20 @@ public sealed class CreateArchiveViewModel : ObservableObject
 {
     private static readonly (string Label, long? Bytes)[] VolumeChoiceList =
     [
-        ("Bölme", null),
+        ("Bölünmesin", null),
         ("100 MB", 100L << 20),
         ("700 MB (CD)", 700L << 20),
         ("4 GB (FAT32)", (4L << 30) - (1L << 20)),
         ("Özel…", -1),
     ];
 
+    private static readonly SizeOption AutomaticSize = new("Otomatik (seviyeye göre)", null);
+
     private readonly bool _hasSevenZip;
     private IReadOnlyList<SourceItem> _collected = [];
     private CancellationTokenSource? _scanCts;
     private bool _applyingPreset;
+    private bool _refillingLists;
 
     private int _selectedPresetIndex = 1;
     private int _selectedFormatIndex;
@@ -50,59 +86,86 @@ public sealed class CreateArchiveViewModel : ObservableObject
     private double _level = 5;
     private bool _solid = true;
     private double _threads = double.NaN;
+    private int _dictionaryIndex;
+    private double _wordSize = double.NaN;
+    private double _memoryLimitGb = double.NaN;
     private int _volumeIndex;
     private double _customVolumeMb = 1024;
-    private string _targetPath = "";
+    private string _targetName = "";
+    private string _targetFolder = "";
+    private bool _targetTouched;
+    private bool _usePassword;
     private string _password = "";
     private string _confirmPassword = "";
     private bool _encryptHeaders = true;
     private bool _openWhenDone = true;
-    private string _estimateText = "";
+    private string _customEstimate = "";
+    private string _sourcesSummary = "";
+    private bool _mostlyCompressed;
+    private int _cardVersion;
+    private string _tuningText = "";
     private string _validationMessage = "";
     private string _notice = "";
+    private string? _freeName;
 
-    public CreateArchiveViewModel(IEnumerable<string> sources, bool hasSevenZip, bool hasZstd)
+    /// <param name="canWrite">Motorların yazabildiği biçim ve yöntemler (SevenZipEngine.CanWrite); 7z.dll yoksa null.</param>
+    public CreateArchiveViewModel(IEnumerable<string> sources, Func<ArchiveFormat, string, bool>? canWrite)
     {
-        _hasSevenZip = hasSevenZip;
-
+        _hasSevenZip = canWrite is not null;
         // 7z.dll yoksa yalnızca yönetilen motorun yazabildikleri: zip, tar, tar.gz.
-        Formats = hasSevenZip
-            ?
-            [
-                new("7z", ".7z", ArchiveFormat.SevenZip, false, ["LZMA2", "LZMA", "PPMd", "BZip2", .. hasZstd ? ["ZSTD"] : Array.Empty<string>(), "Copy"]),
-                new("zip", ".zip", ArchiveFormat.Zip, false, ["Deflate", "Deflate64", "BZip2", "LZMA", "Copy"]),
-                new("tar", ".tar", ArchiveFormat.Tar, false, ["Copy"], 0),
-                new("tar.gz", ".tar.gz", ArchiveFormat.GZip, true, ["Deflate"]),
-                new("tar.xz", ".tar.xz", ArchiveFormat.Xz, true, ["LZMA2"]),
-                new("tar.bz2", ".tar.bz2", ArchiveFormat.BZip2, true, ["BZip2"]),
-                .. hasZstd ? [new FormatOption("tar.zst", ".tar.zst", ArchiveFormat.Zstd, true, ["ZSTD"], 22)] : Array.Empty<FormatOption>(),
-            ]
-            :
-            [
-                new("zip", ".zip", ArchiveFormat.Zip, false, ["Deflate", "Copy"]),
-                new("tar", ".tar", ArchiveFormat.Tar, false, ["Copy"], 0),
-                new("tar.gz", ".tar.gz", ArchiveFormat.GZip, true, ["Deflate"]),
-            ];
+        canWrite ??= static (format, method) => format switch
+        {
+            ArchiveFormat.Zip => method is "Deflate" or "Copy",
+            ArchiveFormat.GZip => method == "Deflate",
+            _ => format == ArchiveFormat.Tar,
+        };
 
-        Presets = [.. CompressionPreset.All.Select(p => new PresetOption(p, IsPresetAvailable(p, hasSevenZip, hasZstd),
-            p.Method == "ZSTD" && !hasZstd ? "LZMA2" : null))];
-        foreach (var method in Formats[0].Methods)
-            Methods.Add(method);
+        FormatOption Option(string label, ArchiveFormat format, bool tarWrapped) =>
+            new(label, "." + label, format, tarWrapped, CompressionMethods.For(format, canWrite));
+        FormatOption[] formats =
+        [
+            Option("7z", ArchiveFormat.SevenZip, false),
+            Option("zip", ArchiveFormat.Zip, false),
+            Option("tar", ArchiveFormat.Tar, false),
+            Option("tar.gz", ArchiveFormat.GZip, true),
+            Option("tar.xz", ArchiveFormat.Xz, true),
+            Option("tar.bz2", ArchiveFormat.BZip2, true),
+            Option("tar.zst", ArchiveFormat.Zstd, true),
+        ];
+        Formats = formats.Where(f => f.Methods.Count > 0).ToArray();
+
+        var hasExtended = canWrite(ArchiveFormat.Zstd, "ZSTD") && canWrite(ArchiveFormat.SevenZip, "ZSTD");
+        Presets = CompressionPreset.All
+            .Select(p => new PresetOption(p,
+                isAvailable: Formats.Any(f => f.Format == p.Format && f.TarWrapped == p.TarWrapped),
+                // Aynı biçimde kalan yedek (Hızlı → 7z, LZMA2); tar.zst gibi biçimi değişenler zaten kullanılamaz görünür.
+                effective: _hasSevenZip && p.Format == ArchiveFormat.SevenZip ? CompressionPreset.ForEngines(p.Id, true, hasExtended) : p))
+            .ToArray();
+        FillMethods();
         foreach (var source in sources)
-            Sources.Add(source);
+            AddSource(source);
         Sources.CollectionChanged += (_, _) => OnSourcesChanged();
 
         var initial = Presets.FirstOrDefault(p => p.IsAvailable && p.Preset == CompressionPreset.Balanced) ?? Presets.First(p => p.IsAvailable);
-        _targetPath = ArchiveNaming.DefaultTarget(Sources, Formats[0].Extension);
         SelectedPresetIndex = Presets.ToList().IndexOf(initial);
         OnSourcesChanged();
     }
 
-    public ObservableCollection<string> Sources { get; } = [];
+    public ObservableCollection<SourceRow> Sources { get; } = [];
+    public bool HasSources => Sources.Count > 0;
+    public bool HasNoSources => Sources.Count == 0;
+
+    public void AddSource(string path)
+    {
+        if (!Sources.Any(s => string.Equals(s.FullPath, path, StringComparison.OrdinalIgnoreCase)))
+            Sources.Add(new SourceRow(path));
+    }
+
     public IReadOnlyList<PresetOption> Presets { get; }
     public IReadOnlyList<FormatOption> Formats { get; }
-    public ObservableCollection<string> Methods { get; } = [];
-    /// <summary>Yönetilen motor ciltlere bölemez; 7z.dll yoksa yalnızca "Bölme".</summary>
+    public ObservableCollection<CompressionMethod> Methods { get; } = [];
+    public ObservableCollection<SizeOption> Dictionaries { get; } = [];
+    /// <summary>Yönetilen motor ciltlere bölemez; 7z.dll yoksa yalnızca "Bölünmesin".</summary>
     public IReadOnlyList<string> VolumeChoices => _hasSevenZip ? [.. VolumeChoiceList.Select(v => v.Label)] : [VolumeChoiceList[0].Label];
 
     /// <summary>-1: özel ayarlar.</summary>
@@ -116,12 +179,13 @@ public sealed class CreateArchiveViewModel : ObservableObject
             if (!SetProperty(ref _selectedPresetIndex, value) && value < 0)
                 return;
             if (value >= 0)
-                ApplyPreset(Presets[value].Preset);
-            OnPropertyChanged(nameof(PresetSummary));
+                ApplyPreset(Presets[value].Effective);
+            OnPropertyChanged(nameof(IsCustom));
         }
     }
 
-    public string PresetSummary => _selectedPresetIndex >= 0 ? Presets[_selectedPresetIndex].Preset.Description : "Özel ayarlar";
+    /// <summary>Gelişmiş ayarlardan biri elle değişti: hiçbir kart seçili değil, tahmin kartların altında yazar.</summary>
+    public bool IsCustom => _selectedPresetIndex < 0;
 
     public int SelectedFormatIndex
     {
@@ -130,38 +194,44 @@ public sealed class CreateArchiveViewModel : ObservableObject
         {
             if (value < 0 || !SetProperty(ref _selectedFormatIndex, value))
                 return;
-            var format = Format;
-            Methods.Clear();
-            foreach (var method in format.Methods)
-                Methods.Add(method);
+            FillMethods();
             SetMethodIndex(0);
-            if (_level > format.MaxLevel)
-                Level = format.MaxLevel;
-            TargetPath = ArchiveNaming.ReplaceExtension(_targetPath, format.Extension);
+            UseMethodDefaults();
             OnPropertyChanged(nameof(Format));
-            OnPropertyChanged(nameof(MaxLevel));
+            OnPropertyChanged(nameof(Extension));
             OnPropertyChanged(nameof(CanEncrypt));
             OnPropertyChanged(nameof(CanEncryptHeaders));
             OnPropertyChanged(nameof(CanSolid));
+            OnPropertyChanged(nameof(SolidOn));
             OnPropertyChanged(nameof(HasLevels));
             MarkCustom();
         }
     }
 
     public FormatOption Format => Formats[Math.Clamp(_selectedFormatIndex, 0, Formats.Count - 1)];
-    public double MaxLevel => Format.MaxLevel;
+    public CompressionMethod Method => Methods[Math.Clamp(_methodIndex, 0, Methods.Count - 1)];
+    public double MinLevel => Method.MinLevel;
+    public double MaxLevel => Method.MaxLevel;
+    public bool HasDictionary => Method.HasDictionary;
+    public bool HasWordSize => Method.WordRange is not null;
+    public double MinWordSize => Method.WordRange?.Min ?? 0;
+    public double MaxWordSize => Method.WordRange?.Max ?? 0;
+    public string DictionaryHeader => Method.Id == "PPMD" ? "Model belleği" : "Sözlük (en çok)";
+    public string WordSizeHeader => Method.Id == "PPMD" ? "Model derecesi" : "Kelime boyu";
     public bool CanEncrypt => Format.CanEncrypt;
     public bool CanEncryptHeaders => Format.CanEncryptHeaders;
     public bool CanSolid => Format.CanSolid;
-    public bool HasLevels => Format.HasLevels;
+    public bool HasLevels => Method.MaxLevel > 0;
 
     public int MethodIndex
     {
         get => _methodIndex;
         set
         {
-            if (value >= 0 && SetProperty(ref _methodIndex, value))
-                MarkCustom();
+            if (_refillingLists || value < 0 || !SetProperty(ref _methodIndex, value))
+                return;
+            UseMethodDefaults();
+            MarkCustom();
         }
     }
 
@@ -170,10 +240,15 @@ public sealed class CreateArchiveViewModel : ObservableObject
         get => _level;
         set
         {
-            if (SetProperty(ref _level, Math.Round(Math.Clamp(value, 0, MaxLevel))))
+            if (SetProperty(ref _level, Math.Round(Math.Clamp(value, MinLevel, MaxLevel))))
+            {
+                OnPropertyChanged(nameof(LevelHeader));
                 MarkCustom();
+            }
         }
     }
+
+    public string LevelHeader => HasLevels ? $"Seviye: {_level:0} (en çok {MaxLevel:0})" : "Seviye";
 
     public bool Solid
     {
@@ -181,7 +256,21 @@ public sealed class CreateArchiveViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _solid, value))
+            {
+                OnPropertyChanged(nameof(SolidOn));
                 MarkCustom();
+            }
+        }
+    }
+
+    /// <summary>Anahtarın gösterdiği: biçim solid olamıyorsa (zip) kapalı.</summary>
+    public bool SolidOn
+    {
+        get => CanSolid && _solid;
+        set
+        {
+            if (CanSolid)
+                Solid = value;
         }
     }
 
@@ -192,7 +281,45 @@ public sealed class CreateArchiveViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _threads, value))
+            {
                 UpdateEstimate();
+                UpdateCards();
+            }
+        }
+    }
+
+    public int DictionaryIndex
+    {
+        get => _dictionaryIndex;
+        set
+        {
+            if (!_refillingLists && value >= 0 && SetProperty(ref _dictionaryIndex, value))
+                MarkCustom();
+        }
+    }
+
+    /// <summary>NaN: seviyeninki.</summary>
+    public double WordSize
+    {
+        get => _wordSize;
+        set
+        {
+            if (!_refillingLists && !_wordSize.Equals(value) && SetProperty(ref _wordSize, value))
+                MarkCustom();
+        }
+    }
+
+    /// <summary>NaN: boş belleğe göre.</summary>
+    public double MemoryLimitGb
+    {
+        get => _memoryLimitGb;
+        set
+        {
+            if (!_memoryLimitGb.Equals(value) && SetProperty(ref _memoryLimitGb, value))
+            {
+                UpdateEstimate();
+                UpdateCards();
+            }
         }
     }
 
@@ -221,12 +348,51 @@ public sealed class CreateArchiveViewModel : ObservableObject
         }
     }
 
-    public string TargetPath
+    /// <summary>Arşivin uzantısız adı. Elle değiştirilene kadar kaynaklara göre kendiliğinden belirlenir.</summary>
+    public string TargetName
     {
-        get => _targetPath;
+        get => _targetName;
         set
         {
-            if (SetProperty(ref _targetPath, value))
+            if (!SetProperty(ref _targetName, value))
+                return;
+            _targetTouched = true;
+            Validate();
+        }
+    }
+
+    public string TargetFolder
+    {
+        get => _targetFolder;
+        set
+        {
+            if (!SetProperty(ref _targetFolder, value))
+                return;
+            _targetTouched = true;
+            Validate();
+        }
+    }
+
+    public string Extension => Format.Extension;
+
+    /// <summary>Ada uzantı da yazıldıysa ("yedek.7z") ikinci kez eklenmez.</summary>
+    private string TargetPath
+    {
+        get
+        {
+            var name = _targetName.Trim();
+            if (!name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+                name += Extension;
+            return Path.Combine(_targetFolder.Trim(), name);
+        }
+    }
+
+    public bool UsePassword
+    {
+        get => _usePassword;
+        set
+        {
+            if (SetProperty(ref _usePassword, value))
                 Validate();
         }
     }
@@ -237,10 +403,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _password, value))
-            {
-                OnPropertyChanged(nameof(HasPassword));
                 Validate();
-            }
         }
     }
 
@@ -254,10 +417,17 @@ public sealed class CreateArchiveViewModel : ObservableObject
         }
     }
 
-    public bool HasPassword => _password.Length > 0;
     public bool EncryptHeaders { get => _encryptHeaders; set => SetProperty(ref _encryptHeaders, value); }
     public bool OpenWhenDone { get => _openWhenDone; set => SetProperty(ref _openWhenDone, value); }
-    public string EstimateText { get => _estimateText; private set => SetProperty(ref _estimateText, value); }
+
+    /// <summary>Eklenenlerin toplamı: "48 dosya · 312 MB".</summary>
+    public string SourcesSummary { get => _sourcesSummary; private set => SetProperty(ref _sourcesSummary, value); }
+
+    /// <summary>Kart seçili değilken elle yapılan ayarların tahmini.</summary>
+    public string CustomEstimate { get => _customEstimate; private set => SetProperty(ref _customEstimate, value); }
+
+    /// <summary>İşin bu bilgisayarda gerçekten kullanacağı kaynaklar: "24 iş parçacığı · 512 MB sözlük · ≈ 3,7 GB bellek".</summary>
+    public string TuningText { get => _tuningText; private set => SetProperty(ref _tuningText, value); }
 
     public string ValidationMessage
     {
@@ -274,7 +444,18 @@ public sealed class CreateArchiveViewModel : ObservableObject
 
     public bool HasValidationMessage => _validationMessage.Length > 0;
 
-    /// <summary>Engellemeyen uyarı: hedef zaten var (üzerine yazılır), seçilen biçim parolayı kullanmaz.</summary>
+    /// <summary>Hedefte aynı adda arşiv var; "Oluştur" onun yerine yenisini yazar.</summary>
+    public bool WillOverwrite => _freeName is not null;
+    public string OverwriteText => WillOverwrite ? $"{Path.GetFileName(TargetPath)} zaten var, yerine yenisi yazılacak." : "";
+    public string FreeNameText => $"\"{_freeName}\" adını kullan";
+
+    public void UseFreeName()
+    {
+        if (_freeName is not null)
+            TargetName = _freeName;
+    }
+
+    /// <summary>Engellemeyen uyarı: seçilen biçim parolayı kullanmaz, dosyalar zaten sıkıştırılmış…</summary>
     public string Notice
     {
         get => _notice;
@@ -292,16 +473,18 @@ public sealed class CreateArchiveViewModel : ObservableObject
     public CompressionPreset BuildPreset()
     {
         var format = Format;
-        var method = Methods.Count > 0 ? Methods[Math.Clamp(_methodIndex, 0, Methods.Count - 1)] : "Copy";
-        var basePreset = _selectedPresetIndex >= 0 ? Presets[_selectedPresetIndex].Preset : CompressionPreset.Balanced;
+        var method = Method;
+        var basePreset = _selectedPresetIndex >= 0 ? Presets[_selectedPresetIndex].Effective : CompressionPreset.Balanced;
         return basePreset with
         {
             Id = _selectedPresetIndex >= 0 ? basePreset.Id : "custom",
             Format = format.Format,
             TarWrapped = format.TarWrapped,
-            Method = method,
-            Level = format.HasLevels ? (int)_level : 0,
+            Method = method.Id,
+            Level = HasLevels ? (int)_level : 0,
             Solid = format.CanSolid && _solid,
+            Dictionary = HasDictionary && _dictionaryIndex < Dictionaries.Count ? Dictionaries[_dictionaryIndex].Bytes : null,
+            WordSize = HasWordSize && !double.IsNaN(_wordSize) ? (int)Math.Clamp(_wordSize, MinWordSize, MaxWordSize) : null,
         };
     }
 
@@ -312,16 +495,20 @@ public sealed class CreateArchiveViewModel : ObservableObject
             -1 => (long)(_customVolumeMb * (1 << 20)),
             var bytes => bytes,
         };
-        var password = CanEncrypt && HasPassword ? _password : null;
+        var password = CanEncrypt && _usePassword && _password.Length > 0 ? _password : null;
         return new CreateRequest(
-            Path.GetFullPath(_targetPath),
-            [.. Sources],
+            Path.GetFullPath(TargetPath),
+            [.. Sources.Select(s => s.FullPath)],
             BuildPreset(),
             password,
             EncryptHeaders: password is not null && CanEncryptHeaders && _encryptHeaders,
             VolumeSize: volume,
-            Threads: double.IsNaN(_threads) ? null : (int)_threads);
+            Threads: ThreadCount,
+            MemoryLimit: MemoryLimitBytes);
     }
+
+    private int? ThreadCount => double.IsNaN(_threads) ? null : (int)Math.Clamp(_threads, 1, 128);
+    private long? MemoryLimitBytes => double.IsNaN(_memoryLimitGb) ? null : (long)(Math.Clamp(_memoryLimitGb, 0.25, 1024) * (1L << 30));
 
     // --- İç işler -----------------------------------------------------------------------------------
 
@@ -333,8 +520,11 @@ public sealed class CreateArchiveViewModel : ObservableObject
             var index = Formats.ToList().FindIndex(f => f.Format == preset.Format && f.TarWrapped == preset.TarWrapped);
             if (index >= 0)
                 SelectedFormatIndex = index;
-            SetMethodIndex(Math.Max(0, Methods.IndexOf(preset.Method)));
+            SetMethodIndex(Math.Max(0, Methods.ToList().FindIndex(m => m.Id.Equals(preset.Method, StringComparison.OrdinalIgnoreCase))));
+            UseMethodDefaults();
             Level = preset.Level;
+            SelectDictionary(preset.Dictionary);
+            WordSize = preset.WordSize ?? double.NaN;
             Solid = preset.Solid;
         }
         finally
@@ -352,13 +542,56 @@ public sealed class CreateArchiveViewModel : ObservableObject
         OnPropertyChanged(nameof(MethodIndex));
     }
 
+    private void FillMethods()
+    {
+        _refillingLists = true;
+        Methods.Clear();
+        foreach (var method in Format.Methods)
+            Methods.Add(method);
+        _refillingLists = false;
+    }
+
+    /// <summary>Yöntem değişince seviye, sözlük ve kelime boyu onun aralığına ve varsayılanına geçer.</summary>
+    private void UseMethodDefaults()
+    {
+        var method = Method;
+        _refillingLists = true;
+        Dictionaries.Clear();
+        Dictionaries.Add(AutomaticSize);
+        // En büyük değer ikinin üssü değilse (LZMA: 3840 MB) listeye ayrıca girer.
+        var maximum = CompressionTuner.MaxDictionary(method.Id);
+        for (var size = 1L << 20; size <= maximum; size *= 2)
+            Dictionaries.Add(new(ByteSize.Format(size), size));
+        if (maximum > 0 && Dictionaries[^1].Bytes != maximum)
+            Dictionaries.Add(new($"{maximum >> 20:N0} MB", maximum));
+        _refillingLists = false;
+
+        _dictionaryIndex = 0;
+        _wordSize = double.NaN;
+        foreach (var name in new[]
+                 {
+                     nameof(Method), nameof(MinLevel), nameof(MaxLevel), nameof(HasLevels), nameof(HasDictionary), nameof(DictionaryIndex),
+                     nameof(DictionaryHeader), nameof(HasWordSize), nameof(MinWordSize), nameof(MaxWordSize), nameof(WordSize), nameof(WordSizeHeader),
+                 })
+            OnPropertyChanged(name);
+        _level = method.DefaultLevel;
+        OnPropertyChanged(nameof(Level));
+        OnPropertyChanged(nameof(LevelHeader));
+    }
+
+    private void SelectDictionary(long? bytes)
+    {
+        _dictionaryIndex = Math.Max(0, Dictionaries.ToList().FindIndex(d => d.Bytes == bytes));
+        OnPropertyChanged(nameof(DictionaryIndex));
+    }
+
     private void MarkCustom()
     {
         if (!_applyingPreset && _selectedPresetIndex >= 0)
         {
             _selectedPresetIndex = -1;
             OnPropertyChanged(nameof(SelectedPresetIndex));
-            OnPropertyChanged(nameof(PresetSummary));
+            OnPropertyChanged(nameof(IsCustom));
         }
         if (!_applyingPreset)
         {
@@ -371,16 +604,24 @@ public sealed class CreateArchiveViewModel : ObservableObject
     {
         _scanCts?.Cancel();
         var cts = _scanCts = new CancellationTokenSource();
+        OnPropertyChanged(nameof(HasSources));
+        OnPropertyChanged(nameof(HasNoSources));
+        var sources = Sources.Select(s => s.FullPath).ToList();
+        if (!_targetTouched)
+            FollowSources(sources);
         Validate();
-        if (Sources.Count == 0)
+        if (sources.Count == 0)
         {
             _collected = [];
-            EstimateText = "";
+            _mostlyCompressed = false;
+            SourcesSummary = "";
+            CustomEstimate = "";
+            TuningText = "";
+            UpdateCards();
             return;
         }
 
-        EstimateText = "Dosyalar taranıyor…";
-        var sources = Sources.ToList();
+        SourcesSummary = "Dosyalar sayılıyor…";
         try
         {
             var collected = await Task.Run(() => SourceCollector.Collect(sources), cts.Token);
@@ -388,11 +629,13 @@ public sealed class CreateArchiveViewModel : ObservableObject
                 return;
             _collected = collected;
             UpdateEstimate();
+            UpdateCards();
+            Validate();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (!cts.IsCancellationRequested)
-                EstimateText = $"Taranamadı: {ex.Message}";
+                SourcesSummary = $"Okunamadı: {ex.Message}";
         }
         catch (OperationCanceledException)
         {
@@ -403,56 +646,106 @@ public sealed class CreateArchiveViewModel : ObservableObject
     {
         if (_collected.Count == 0)
             return;
-        var estimate = CompressionEstimator.Estimate(_collected, BuildPreset(), double.IsNaN(_threads) ? null : (int)_threads);
-        var time = estimate.EstimatedTime.TotalSeconds switch
-        {
-            < 2 => "birkaç saniye",
-            < 90 => $"≈ {estimate.EstimatedTime.TotalSeconds:0} sn",
-            < 5400 => $"≈ {estimate.EstimatedTime.TotalMinutes:0} dk",
-            _ => $"≈ {estimate.EstimatedTime.TotalHours:0.#} saat",
-        };
-        var note = estimate.AlreadyCompressedBytes > estimate.InputBytes / 2
-            ? " · içeriğin çoğu zaten sıkıştırılmış (video, resim, arşiv); hızlı preset yeterli"
-            : "";
-        EstimateText = $"{estimate.Files:N0} dosya · {ByteSize.Format(estimate.InputBytes)} → ≈ {ByteSize.Format(estimate.EstimatedBytes)} " +
-                       $"({ByteSize.FormatRatio(estimate.Ratio)}) · {time}{note}";
+        var estimate = CompressionEstimator.Estimate(_collected, BuildPreset(), ThreadCount, MemoryLimitBytes);
+        SourcesSummary = $"{estimate.Files:N0} dosya · {ByteSize.Format(estimate.InputBytes)}";
+        CustomEstimate = $"Kendi ayarlarınız: {Describe(estimate)}";
+        _mostlyCompressed = estimate.AlreadyCompressedBytes > estimate.InputBytes / 2;
+
+        var tuning = estimate.Tuning;
+        var threads = tuning.Threads * (tuning.ThreadsPerFile ?? 1);
+        TuningText = $"{threads} iş parçacığı" +
+                     (tuning.Dictionary is { } dictionary ? $" · {ByteSize.Format(dictionary)} {(Method.Id == "PPMD" ? "model" : "sözlük")}" : "") +
+                     $" · en çok ≈ {ByteSize.Format(tuning.EstimatedMemory)} bellek" +
+                     (tuning.DecoderMemory >= 256L << 20 ? $" · açacak bilgisayarda {ByteSize.Format(tuning.DecoderMemory)} boş bellek gerekir" : "");
     }
 
+    /// <summary>"≈ 122 MB · 12 sn"</summary>
+    private static string Describe(CompressionEstimate estimate)
+    {
+        var time = estimate.EstimatedTime.TotalSeconds switch
+        {
+            < 2 => "birkaç sn",
+            < 90 => $"{estimate.EstimatedTime.TotalSeconds:0} sn",
+            < 5400 => $"{estimate.EstimatedTime.TotalMinutes:0} dk",
+            _ => $"{estimate.EstimatedTime.TotalHours:0.#} saat",
+        };
+        return $"≈ {Rough(estimate.EstimatedBytes)} · {time}";
+    }
+
+    /// <summary>Tahmin olduğu belli olsun: 10 birimden büyükse ondalık gösterilmez ("165 MB").</summary>
+    private static string Rough(long bytes)
+    {
+        var unit = 1L;
+        while (bytes / unit >= 1024)
+            unit *= 1024;
+        return bytes / unit >= 10 ? ByteSize.Format(bytes / unit * unit).Replace(",0 ", " ").Replace(".0 ", " ") : ByteSize.Format(bytes);
+    }
+
+    /// <summary>Her kartın kendi tahmini. On binlerce dosyada bile diyalog takılmasın diye arka planda hesaplanır.</summary>
+    private async void UpdateCards()
+    {
+        var version = ++_cardVersion;
+        var (files, threads, memory) = (_collected, ThreadCount, MemoryLimitBytes);
+        var texts = files.Count == 0
+            ? []
+            : await Task.Run(() => Presets
+                .Select(p => p.IsAvailable ? Describe(CompressionEstimator.Estimate(files, p.Effective, threads, memory)) : "")
+                .ToArray());
+        if (version != _cardVersion)
+            return;
+        for (var i = 0; i < Presets.Count; i++)
+            Presets[i].Estimate = texts.Length > i ? texts[i] : "";
+    }
+
+    /// <summary>Ad ve konum kaynakları izler: "Belgeler" klasörü → yanında "Belgeler".</summary>
+    private void FollowSources(IReadOnlyList<string> sources)
+    {
+        var target = ArchiveNaming.DefaultTarget(sources, "");
+        SetProperty(ref _targetName, Path.GetFileName(target), nameof(TargetName));
+        SetProperty(ref _targetFolder, Path.GetDirectoryName(target) ?? "", nameof(TargetFolder));
+    }
+
+    /// <summary>Hiç kaynak yokken uyarı gösterilmez: boş liste zaten ne yapılacağını söyler, "Oluştur" kapalıdır.</summary>
     private void Validate()
     {
-        ValidationMessage = Sources.Count == 0 ? "Sıkıştırılacak dosya veya klasör ekleyin."
-            : string.IsNullOrWhiteSpace(_targetPath) ? "Arşivin kaydedileceği yeri seçin."
-            : !Path.IsPathFullyQualified(_targetPath) ? "Arşiv yolu tam bir yol olmalı (ör. C:\\Yedek\\proje.7z)."
-            : Sources.Any(s => string.Equals(Path.GetFullPath(s), Path.GetFullPath(_targetPath), StringComparison.OrdinalIgnoreCase))
-                ? "Arşiv, sıkıştırılan dosyalardan birinin üzerine yazılamaz."
-            : HasPassword && CanEncrypt && _password != _confirmPassword ? "Parolalar aynı değil."
-            : IsCustomVolume && _customVolumeMb is not (>= 1) ? "Cilt boyutu en az 1 MB olmalı."
+        ValidationMessage = Sources.Count == 0 ? ""
+            : string.IsNullOrWhiteSpace(_targetName) ? "Arşive bir ad verin."
+            : _targetName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? "Adda şu karakterler olamaz: \\ / : * ? \" < > |"
+            : !Path.IsPathFullyQualified(_targetFolder.Trim()) ? "Arşivin kaydedileceği klasörü seçin (ör. C:\\Yedek)."
+            : Sources.Any(s => string.Equals(Path.GetFullPath(s.FullPath), Path.GetFullPath(TargetPath), StringComparison.OrdinalIgnoreCase))
+                ? "Arşiv, sıkıştırılan dosyalardan birinin üzerine yazılamaz. Adı ya da konumu değiştirin."
+            : _usePassword && CanEncrypt && _password.Length == 0 ? "Parolayı yazın ya da parola korumasını kapatın."
+            : _usePassword && CanEncrypt && ArchivePasswordRules.Problem(Format.Format, _password) is { } problem ? problem
+            : _usePassword && CanEncrypt && _password != _confirmPassword ? "Parolalar aynı değil."
+            : IsCustomVolume && _customVolumeMb is not (>= 1) ? "Parça boyutu en az 1 MB olmalı."
             : "";
         OnPropertyChanged(nameof(IsValid));
 
-        Notice = TargetExists() ? "Bu adda bir arşiv zaten var; Oluştur'a basınca üzerine yazılacak."
-            : HasPassword && !CanEncrypt ? $"{Format.Label} biçimi şifrelemeyi desteklemiyor; parola kullanılmayacak (7z veya zip seçin)."
-            : "";
+        _freeName = TargetExists() ? Path.GetFileName(ArchiveNaming.Unique(TargetPath))[..^Extension.Length] : null;
+        OnPropertyChanged(nameof(WillOverwrite));
+        OnPropertyChanged(nameof(OverwriteText));
+        OnPropertyChanged(nameof(FreeNameText));
+
+        var notices = new[]
+        {
+            _usePassword && !CanEncrypt ? $"{Format.Label} parola koyamaz; arşiv parolasız oluşturulacak. Parola için 7z ya da zip seçin." : null,
+            _mostlyCompressed ? "Dosyaların çoğu zaten sıkıştırılmış (video, resim, arşiv); hangi amacı seçerseniz seçin pek küçülmez." : null,
+            CompressionMethods.CompatibilityNote(Format.Format, Method.Id),
+        };
+        Notice = string.Join("\n", notices.Where(n => n is not null));
     }
 
     private bool TargetExists()
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(_targetPath) || !Path.IsPathFullyQualified(_targetPath))
+            if (Sources.Count == 0 || string.IsNullOrWhiteSpace(_targetName) || !Path.IsPathFullyQualified(_targetFolder.Trim()))
                 return false;
-            // Kaydetme seçicisinin bıraktığı boş dosya sayılmaz (kullanıcı orada zaten "değiştir" dedi).
-            var file = new FileInfo(_targetPath);
-            return (file.Exists && file.Length > 0) || File.Exists(_targetPath + ".001");
+            return File.Exists(TargetPath) || File.Exists(TargetPath + ".001");
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
         {
             return false;
         }
     }
-
-    private static bool IsPresetAvailable(CompressionPreset preset, bool hasSevenZip, bool hasZstd) =>
-        hasSevenZip
-            ? hasZstd || preset.Format != ArchiveFormat.Zstd // Hızlı preset (7z + ZSTD) ana 7-Zip'te LZMA2'ye düşer
-            : preset.Format is ArchiveFormat.Zip or ArchiveFormat.Tar || (preset.Format == ArchiveFormat.GZip && preset.TarWrapped);
 }

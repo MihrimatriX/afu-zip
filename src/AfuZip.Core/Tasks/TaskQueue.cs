@@ -34,9 +34,10 @@ public sealed class TaskQueue(int maxConcurrency = 1)
     }
 
     /// <param name="work">Görevin kendisi: ilerlemeyi <see cref="ArchiveTask"/>'a (IProgress) bildirir, sonuç mesajı döndürür.</param>
-    public ArchiveTask Enqueue(string title, Func<ArchiveTask, CancellationToken, Task<string?>> work)
+    public ArchiveTask Enqueue(string title, Func<ArchiveTask, CancellationToken, Task<string?>> work,
+        ArchiveTaskKind kind = ArchiveTaskKind.Compress)
     {
-        var task = new ArchiveTask(title, work, _context);
+        var task = new ArchiveTask(title, work, _context, kind);
         lock (_gate)
             _tasks.Add(task);
 

@@ -15,15 +15,23 @@ internal sealed class SevenZipReader : IArchiveReader
     private readonly IReadOnlyList<FileStream> _volumes;
     private readonly IPasswordProvider? _passwords;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Guid _classId;
     private string? _password;
 
-    private SevenZipReader(string path, SevenZipFormat format, IInArchive archive, FileStream file,
+    /// <summary>SFX gibi önünde veri olan arşivler için tarama sınırı.</summary>
+    private const ulong MaxCheckStart = 1 << 20;
+
+    private const int MaxExtractThreads = 32;
+
+    private SevenZipReader(SevenZipLibrary library, string path, SevenZipFormat format, IInArchive archive, FileStream file,
         IReadOnlyList<FileStream> volumes, IReadOnlyList<string> missingVolumes, IPasswordProvider? passwords, string? password,
         bool headersEncrypted)
     {
+        Library = library;
         HeadersEncrypted = headersEncrypted;
         _volumes = volumes;
         ArchivePath = path;
+        _classId = format.ClassId;
         FormatName = format.Name;
         Format = FormatFromHandler(format.Name);
         _archive = archive;
@@ -55,14 +63,25 @@ internal sealed class SevenZipReader : IArchiveReader
     /// <summary>Arşiv birden çok dosyadan (cilt) okunuyor.</summary>
     internal bool IsMultiVolume => _volumes.Count > 0;
 
-    public static unsafe SevenZipReader Open(SevenZipLibrary library, string path, OpenOptions options, CancellationToken ct)
+    /// <summary>Arşivi açan motor; güncelleme aynı motorla yapılır.</summary>
+    internal SevenZipLibrary Library { get; }
+
+    internal static IReadOnlyList<SevenZipFormat> CandidatesFor(SevenZipLibrary library, string path, OpenOptions options)
     {
         var header = new byte[64 * 1024];
         int headerLength;
-        using (var probe = File.OpenRead(path))
+        using (var probe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0))
             headerLength = probe.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+        return library.CandidatesFor(path, options.FormatHint, header.AsSpan(0, headerLength));
+    }
 
-        var candidates = library.CandidatesFor(path, options.FormatHint, header.AsSpan(0, headerLength));
+    /// <param name="allow">Denenecek işleyicileri sınırlar (ek motor yalnızca resmî motorda olmayan işler için kullanılır).</param>
+    public static unsafe SevenZipReader Open(SevenZipLibrary library, string path, OpenOptions options, CancellationToken ct,
+        Func<SevenZipFormat, bool>? allow = null)
+    {
+        var candidates = CandidatesFor(library, path, options);
+        if (allow is not null)
+            candidates = [.. candidates.Where(allow)];
         if (candidates.Count == 0)
             throw new InvalidDataException($"7-Zip '{Path.GetFileName(path)}' için uygun bir format işleyicisi bulamadı.");
 
@@ -76,11 +95,11 @@ internal sealed class SevenZipReader : IArchiveReader
             try
             {
                 archive = library.CreateInArchive(format.ClassId);
-                ulong maxCheckStart = 1 << 20; // SFX gibi önünde veri olan arşivler için tarama sınırı
+                var maxCheckStart = MaxCheckStart;
                 var hr = archive.Open(new InStreamAdapter(file), &maxCheckStart, callback);
 
                 if (hr == HResult.S_OK)
-                    return new SevenZipReader(path, format, archive, file, [.. callback.Volumes], [.. callback.MissingVolumes],
+                    return new SevenZipReader(library, path, format, archive, file, [.. callback.Volumes], [.. callback.MissingVolumes],
                         options.Passwords, callback.PasswordUsed, headersEncrypted: callback.PasswordRequested);
 
                 ct.ThrowIfCancellationRequested();
@@ -166,7 +185,10 @@ internal sealed class SevenZipReader : IArchiveReader
 
                 var session = new ExtractionSession(ArchivePath, options);
                 var sorted = indices?.Distinct().Order().Select(i => (uint)i).ToArray();
-                RunExtract(sorted, testMode: 0, new FileSystemSink(session, Entries), options.Passwords ?? _passwords, progress, ct);
+                if (PlanFor(sorted, options.DestinationDirectory) is { } plan)
+                    RunParallel(plan, testMode: 0, () => new FileSystemSink(session, Entries), progress, ct);
+                else
+                    RunExtract(sorted, testMode: 0, new FileSystemSink(session, Entries), options.Passwords ?? _passwords, progress, ct);
                 return session.Result;
             }, ct).ConfigureAwait(false);
         }
@@ -187,7 +209,10 @@ internal sealed class SevenZipReader : IArchiveReader
                 ValidateIndices(indices);
                 var result = new TestResult();
                 var sorted = indices?.Distinct().Order().Select(i => (uint)i).ToArray();
-                RunExtract(sorted, testMode: 1, new TestSink(result, Entries), _passwords, progress, ct);
+                if (PlanFor(sorted, destination: null) is { } plan)
+                    RunParallel(plan, testMode: 1, () => new TestSink(result, Entries), progress, ct);
+                else
+                    RunExtract(sorted, testMode: 1, new TestSink(result, Entries), _passwords, progress, ct);
                 return result;
             }, ct).ConfigureAwait(false);
         }
@@ -195,6 +220,23 @@ internal sealed class SevenZipReader : IArchiveReader
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>İş bölünebiliyorsa planı; bölünmesi yarar sağlamıyor ya da sonucu değiştirebiliyorsa null.</summary>
+    /// <param name="destination">Çıkarılacak klasör; test için null.</param>
+    private ExtractionPlan? PlanFor(uint[]? indices, string? destination)
+    {
+        // Hasarlı arşivde 7-Zip'in sıralı kurtarma davranışı korunur.
+        if (IsMultiVolume || Warnings.Count > 0)
+            return null;
+        var system = SystemResources.Current();
+        var plan = ExtractionPlan.Create(Format, Entries, indices, Math.Min(system.Threads, MaxExtractThreads), system.CompressionBudget);
+        if (plan is null || !StorageProfile.IsFastRandomAccess(ArchivePath))
+            return null;
+        return destination is null ||
+               StorageProfile.IsFastRandomAccess(destination) && !ExtractionPlan.HasNameConflicts(Entries, indices, destination)
+            ? plan
+            : null;
     }
 
     // 7z.dll indeksleri sınır kontrolü yapmadan kullanır; geçersiz indeks native bellek okuması demektir.
@@ -205,7 +247,11 @@ internal sealed class SevenZipReader : IArchiveReader
     }
 
     /// <param name="testMode">0 = çıkar, 1 = test (veri açılır, CRC doğrulanır, yazılmaz).</param>
-    private unsafe void RunExtract(uint[]? indices, int testMode, IExtractSink sink, IPasswordProvider? passwords,
+    private void RunExtract(uint[]? indices, int testMode, IExtractSink sink, IPasswordProvider? passwords,
+        IProgress<ArchiveProgress>? progress, CancellationToken ct) =>
+        RunExtract(_archive, indices, testMode, sink, passwords, progress, ct);
+
+    private unsafe void RunExtract(IInArchive archive, uint[]? indices, int testMode, IExtractSink sink, IPasswordProvider? passwords,
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         bool[]? requested = null;
@@ -220,12 +266,12 @@ internal sealed class SevenZipReader : IArchiveReader
         int hr;
         if (indices is null)
         {
-            hr = _archive.Extract(null, uint.MaxValue, testMode, callback);
+            hr = archive.Extract(null, uint.MaxValue, testMode, callback);
         }
         else
         {
             fixed (uint* p = indices)
-                hr = _archive.Extract(p, (uint)indices.Length, testMode, callback);
+                hr = archive.Extract(p, (uint)indices.Length, testMode, callback);
         }
         callback.Cleanup();
 
@@ -249,6 +295,119 @@ internal sealed class SevenZipReader : IArchiveReader
     }
 
     /// <summary>
+    /// Bağımsız parçaları yan yana işler: her iş parçacığı arşivi kendi nesnesi ve dosya tanıtıcısıyla açar (IInArchive
+    /// thread-safe değildir), sıradaki parçayı alır. Biri hata verirse öbürleri durdurulur ve ilk hata iletilir.
+    /// </summary>
+    private void RunParallel(ExtractionPlan plan, int testMode, Func<IExtractSink> createSink, IProgress<ArchiveProgress>? progress,
+        CancellationToken ct)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var total = new ProgressSum(progress, plan.TotalBytes);
+        ExceptionDispatchInfo? fault = null;
+        var next = -1;
+
+        void Work()
+        {
+            IInArchive? archive = null;
+            FileStream? file = null;
+            try
+            {
+                (archive, file) = OpenAgain(stop.Token);
+                var sink = createSink();
+                for (int i; (i = Interlocked.Increment(ref next)) < plan.Chunks.Count;)
+                {
+                    var part = total.Begin();
+                    RunExtract(archive, plan.Chunks[i], testMode, sink, passwords: null, part, stop.Token);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Öbürlerinin durdurulmasından doğan iptal, asıl nedenin yerine geçmesin.
+                Interlocked.CompareExchange(ref fault, ExceptionDispatchInfo.Capture(ex), null);
+                stop.Cancel();
+            }
+            finally
+            {
+                archive?.Close();
+                Release(archive);
+                file?.Dispose();
+            }
+        }
+
+        var threads = new Thread[plan.Workers];
+        for (var i = 0; i < threads.Length; i++)
+        {
+            threads[i] = new Thread(Work) { IsBackground = true, Name = $"AfuZip çıkarma {i + 1}" };
+            threads[i].Start();
+        }
+        foreach (var thread in threads)
+            thread.Join();
+
+        ct.ThrowIfCancellationRequested();
+        fault?.Throw();
+    }
+
+    private unsafe (IInArchive, FileStream) OpenAgain(CancellationToken ct)
+    {
+        var file = new FileStream(ArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess);
+        IInArchive? archive = null;
+        try
+        {
+            archive = Library.CreateInArchive(_classId);
+            ulong maxCheckStart = MaxCheckStart;
+            var hr = archive.Open(new InStreamAdapter(file), &maxCheckStart, new OpenCallback(ArchivePath, null, ct));
+            if (hr != HResult.S_OK)
+                throw new IOException($"7-Zip arşivi yeniden açamadı (0x{hr:X8}).");
+            archive.GetNumberOfItems(out var count);
+            // Dosya bu arada değiştiyse indeksler başka girdileri gösterir.
+            if (count != Entries.Count)
+                throw new IOException($"'{Path.GetFileName(ArchivePath)}' açıldıktan sonra değişti.");
+            return (archive, file);
+        }
+        catch
+        {
+            Release(archive);
+            file.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Parçaların ilerlemesini tek bir toplamda birleştirir; alıcı aynı anda tek iş parçacığından çağrılır.</summary>
+    private sealed class ProgressSum(IProgress<ArchiveProgress>? inner, long totalBytes)
+    {
+        private readonly Lock _lock = new();
+        private long _completed;
+
+        public Part Begin() => new(this);
+
+        private void Advance(long bytes)
+        {
+            if (inner is null || bytes == 0)
+                return;
+            // Duraklatılan görev alıcının içinde bekler; kilit öbür iş parçacıklarını da bekletir.
+            lock (_lock)
+            {
+                _completed += bytes;
+                inner.Report(new(Math.Min(_completed, totalBytes), totalBytes));
+            }
+        }
+
+        public sealed class Part(ProgressSum owner) : IProgress<ArchiveProgress>
+        {
+            private long _reported;
+
+            public void Report(ArchiveProgress value)
+            {
+                var step = value.CompletedBytes - _reported;
+                if (step <= 0)
+                    return;
+                _reported = value.CompletedBytes;
+                owner.Advance(step);
+            }
+        }
+    }
+
+    /// <summary>
     /// Open başarılı olsa bile 7-Zip sorunları arşiv özelliklerinde bildirir (7z.exe'nin "ERRORS:" ve
     /// "WARNINGS:" satırları). Bunları okumazsak eksik ciltli veya yarım indirilmiş arşiv sessizce eksik listelenir.
     /// </summary>
@@ -266,7 +425,7 @@ internal sealed class SevenZipReader : IArchiveReader
             warnings.Add(warning);
 
         if ((errorFlags | warningFlags).HasFlag(ArchiveErrorFlags.UnexpectedEnd) && missingVolumes.Count > 0)
-            warnings.Add($"Bulunamayan cilt: {string.Join(", ", missingVolumes.Distinct())}");
+            warnings.Add($"Bulunamayan parça: {string.Join(", ", missingVolumes.Distinct())}");
 
         return [.. warnings.Distinct()];
     }
@@ -274,7 +433,7 @@ internal sealed class SevenZipReader : IArchiveReader
     private static IEnumerable<string> DescribeFlags(ArchiveErrorFlags flags)
     {
         if (flags.HasFlag(ArchiveErrorFlags.UnexpectedEnd))
-            yield return "Arşiv beklenmedik şekilde bitiyor (eksik cilt veya yarım indirme); liste eksik olabilir";
+            yield return "Arşiv beklenmedik şekilde bitiyor (eksik parça veya yarım indirme); liste eksik olabilir";
         if (flags.HasFlag(ArchiveErrorFlags.HeadersError))
             yield return "Arşiv başlıkları hatalı";
         if (flags.HasFlag(ArchiveErrorFlags.EncryptedHeadersError))

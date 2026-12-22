@@ -64,7 +64,7 @@ internal static partial class ShellIntegration
     {
         var exe = ExePath;
         RemoveRegistryEntries(RegisteredExePath ?? exe);
-        foreach (var write in ShellRegistration.Build(exe, HandlerDll))
+        foreach (var write in ShellRegistration.Build(exe, HandlerDll, AppIcon.ArchiveIcoPath))
         {
             using var key = Registry.CurrentUser.CreateSubKey(write.Key, writable: true);
             var kind = write.Kind == RegistryKind.DWord ? RegistryValueKind.DWord : RegistryValueKind.String;
@@ -77,9 +77,9 @@ internal static partial class ShellIntegration
     /// <summary>Kayıttan sonra kullanıcıya gösterilecek metin.</summary>
     public static string RegisteredMessage(string? modernMenu) => modernMenu switch
     {
-        null => "Explorer'a eklendi: arşivlere ve dosyalara sağ tıklayın (Windows 11'de \"Daha fazla seçenek göster\" altında).",
-        _ when IsModernMenuRegistered => "Explorer'a eklendi: Windows 11'in sağ tık menüsünde \"AFU Zip\" görünür.",
-        var status => $"Explorer'a eklendi (klasik menü). {status}",
+        null => "Eklendi. Bir dosyaya sağ tıklayın; Windows 11'de \"Daha fazla seçenek göster\" altındadır.",
+        _ when IsModernMenuRegistered => "Eklendi. Bir dosyaya sağ tıklayın, \"AFU Zip\" menüde.",
+        var status => $"Eklendi: \"Daha fazla seçenek göster\" altında. {status}",
     };
 
     public static void Unregister()

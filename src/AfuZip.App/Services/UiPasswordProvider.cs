@@ -16,10 +16,11 @@ public sealed class UiPasswordProvider : IPasswordProvider
     private readonly ConcurrentDictionary<string, string> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, bool> _rejected = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _dialogGate = new(1, 1);
+    private int _rejections;
     private DispatcherQueue? _dispatcher;
-    private Func<XamlRoot?>? _xamlRoot;
+    private Func<Task<XamlRoot?>>? _xamlRoot;
 
-    public void Attach(DispatcherQueue dispatcher, Func<XamlRoot?> xamlRoot)
+    public void Attach(DispatcherQueue dispatcher, Func<Task<XamlRoot?>> xamlRoot)
     {
         _dispatcher = dispatcher;
         _xamlRoot = xamlRoot;
@@ -70,16 +71,20 @@ public sealed class UiPasswordProvider : IPasswordProvider
     {
         _cache.TryRemove(archivePath, out _);
         _rejected[archivePath] = true;
+        Interlocked.Increment(ref _rejections);
     }
+
+    /// <summary>Parola yanlışsa kullanıcıya yeniden sorarak <paramref name="work"/> işini tekrarlar.</summary>
+    public Task<T> RetryAsync<T>(Func<Task<T>> work, Func<T, bool>? nothingDone = null) =>
+        PasswordRetry.RunAsync(() => Volatile.Read(ref _rejections), work, nothingDone);
 
     private async Task<string?> ShowDialogAsync(string archivePath, bool wasRejected)
     {
-        var root = _xamlRoot?.Invoke();
-        if (root is null)
+        if (_xamlRoot is null || await _xamlRoot() is not { } root)
             return null;
 
-        var box = new PasswordBox { PlaceholderText = "Parola", PasswordRevealMode = PasswordRevealMode.Peek };
-        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
+        var box = new PasswordBox { Header = "Parola", PasswordRevealMode = PasswordRevealMode.Peek };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 320 };
         if (wasRejected)
         {
             panel.Children.Add(new InfoBar
@@ -93,7 +98,7 @@ public sealed class UiPasswordProvider : IPasswordProvider
         }
         panel.Children.Add(new TextBlock
         {
-            Text = $"\"{Path.GetFileName(archivePath)}\" şifreli. Açmak için parolayı girin.",
+            Text = $"\"{Path.GetFileName(archivePath)}\" parola ile korunuyor.",
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(box);
@@ -101,15 +106,17 @@ public sealed class UiPasswordProvider : IPasswordProvider
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = "Parola gerekli",
+            Title = "Parolayı girin",
             Content = panel,
-            PrimaryButtonText = "Aç",
+            PrimaryButtonText = "Devam et",
             CloseButtonText = "Vazgeç",
             DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
         };
+        box.PasswordChanged += (_, _) => dialog.IsPrimaryButtonEnabled = box.Password.Length > 0;
         dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
 
-        var result = await dialog.ShowAsync();
-        return result == ContentDialogResult.Primary && box.Password.Length > 0 ? box.Password : null;
+        var result = await Dialogs.ShowAsync(dialog);
+        return result == ContentDialogResult.Primary ? box.Password : null;
     }
 }

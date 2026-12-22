@@ -23,7 +23,7 @@ Windows 11 yeni menüye yalnızca imzalı paketlerin (MSIX) eklentisini alır.
    - Değişkenler: `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`
    - Değişken: `SIGNPATH_PUBLISHER`: sertifikanın konusu, birebir (ör. `CN=SignPath Foundation, O=..., C=US`).
      Paket kimliğindeki Publisher bununla aynı olmazsa Windows paketi kurmaz.
-3. `release.yml`'ye imza adımları eklenir: paket `-Publisher $SIGNPATH_PUBLISHER -PackOnly` ile üretilir, SignPath'e
+3. `tools/package.ps1` ve `package.yml`'ye imza adımları eklenir (yalnızca yayınlanan sürüm için): paket `-Publisher $SIGNPATH_PUBLISHER -PackOnly` ile üretilir, SignPath'e
    gönderilip imzalanır, kurulum programı imzalı paketle derlenir ve o da imzalanır.
 
 İmzalı sürüm çıkınca kurulum programı Windows 11'de "AFU Zip" öğesini doğrudan sağ tık menüsüne ekler; Windows 10'da ve

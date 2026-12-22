@@ -191,7 +191,7 @@ public class SevenZipPropertiesTests
     [Fact]
     public void SevenZip_MapsPresetLikeCommandLine()
     {
-        var props = AfuZip.Engine.SevenZip.SevenZipProperties.For("7z", CompressionPreset.Maximum, encrypted: true, encryptHeaders: true, threads: 4);
+        var props = AfuZip.Engine.SevenZip.SevenZipProperties.For("7z", CompressionPreset.Archive, encrypted: true, encryptHeaders: true, threads: 4);
         Assert.Equal([("x", "9"), ("0", "LZMA2"), ("s", "on"), ("mt", "4"), ("he", "on")], props);
     }
 

@@ -6,7 +6,7 @@ namespace AfuZip.Tests;
 
 /// <summary>
 /// Faz 0 spike'ının çıkış kriteri: C#'tan 7z.dll ile bir 7z listelenir ve dosya çıkarılır.
-/// Yalnızca Windows'ta ve 7-Zip kuruluysa çalışır (GitHub Actions windows-latest imajında kurulu).
+/// Yalnızca Windows'ta, uygulamayla dağıtılan motorla çalışır (tools/fetch-engine.ps1).
 /// </summary>
 public class SevenZipEngineTests
 {
@@ -55,13 +55,12 @@ public class SevenZipEngineTests
     public async Task ListsAndExtracts7z()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı; 7z arşivi oluşturulamıyor.");
 
         using var temp = new TempDir();
         temp.WriteFile("kaynak/çiçek.txt", "Merhaba dünya — ŞĞÜÖÇİ ı");
         temp.WriteFile("kaynak/günlük.log", string.Concat(Enumerable.Repeat("satır\n", 20_000)));
         var archive = temp["test.7z"];
-        RunSevenZip("a", "-t7z", "-mx=5", "-ms=on", archive, temp["kaynak"]);
+        await CreateSevenZipAsync(archive, temp["kaynak"]);
 
         await using var reader = await Engine.OpenAsync(archive, OpenOptions.Default, Ct);
         Assert.Equal(ArchiveFormat.SevenZip, reader.Format);
@@ -82,12 +81,11 @@ public class SevenZipEngineTests
     public async Task EncryptedHeaders_RequirePassword()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı.");
 
         using var temp = new TempDir();
         temp.WriteFile("gizli.txt", "parola: hepsi bu kadar");
         var archive = temp["gizli.7z"];
-        RunSevenZip("a", "-t7z", "-pTürkçe-Şifre", "-mhe=on", archive, temp["gizli.txt"]);
+        await CreateSevenZipAsync(archive, temp["gizli.txt"], password: "Türkçe-Şifre", encryptHeaders: true);
 
         var missing = await Assert.ThrowsAsync<ArchivePasswordException>(() => Engine.OpenAsync(archive, OpenOptions.Default, Ct));
         Assert.False(missing.WasProvided);
@@ -107,12 +105,11 @@ public class SevenZipEngineTests
     public async Task WrongPassword_IsReportedPerEntryAndNotRemembered()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı.");
 
         using var temp = new TempDir();
         temp.WriteFile("gizli.txt", "içerik");
         var archive = temp["gizli.7z"];
-        RunSevenZip("a", "-t7z", "-pdoğru", archive, temp["gizli.txt"]); // başlıklar açık, içerik şifreli
+        await CreateSevenZipAsync(archive, temp["gizli.txt"], password: "doğru"); // başlıklar açık, içerik şifreli
 
         var passwords = new SequencePasswordProvider("yanlış", "doğru");
         await using var reader = await Engine.OpenAsync(archive, new OpenOptions(Passwords: passwords), Ct);
@@ -150,11 +147,10 @@ public class SevenZipEngineTests
     public async Task SplitVolumes_AreJoinedAndUnwrapped()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı.");
 
         using var temp = new TempDir();
         temp.WriteFile("kaynak/büyük.bin", ManagedEngineTests.RandomBytes(300_000));
-        RunSevenZip("a", "-t7z", "-mx=0", "-v100k", temp["parçalı.7z"], temp["kaynak"]);
+        await CreateSevenZipAsync(temp["parçalı.7z"], temp["kaynak"], level: 0, volumeSize: 100 * 1024);
         Assert.True(File.Exists(temp["parçalı.7z.003"]));
 
         var opener = new ArchiveOpener(new EngineRouter([Engine]));
@@ -170,13 +166,12 @@ public class SevenZipEngineTests
     public async Task TarXz_IsUnwrappedToTarContents()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı.");
 
         using var temp = new TempDir();
         temp.WriteFile("kaynak/a.txt", "a");
         temp.WriteFile("kaynak/alt/b.txt", "b");
         await new ManagedEngine().CreateAsync(new CreateRequest(temp["paket.tar"], [temp["kaynak"]], CompressionPreset.ForPath("x.tar")), ct: Ct);
-        RunSevenZip("a", "-txz", temp["paket.tar.xz"], temp["paket.tar"]);
+        await Engine.CreateAsync(new CreateRequest(temp["paket.tar.xz"], [temp["paket.tar"]], CompressionPreset.ForPath("paket.xz")), ct: Ct);
 
         var opener = new ArchiveOpener(new EngineRouter([Engine]));
         await using var reader = await opener.OpenAsync(temp["paket.tar.xz"], ct: Ct);
@@ -190,12 +185,11 @@ public class SevenZipEngineTests
     public async Task TestMode_DetectsCorruptionWithoutWriting()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı.");
 
         using var temp = new TempDir();
         temp.WriteFile("kaynak/a.txt", string.Concat(Enumerable.Repeat("SAĞLAM VERİ ", 2000)));
         var archive = temp["test.7z"];
-        RunSevenZip("a", "-t7z", "-mx=0", archive, temp["kaynak"]);
+        await CreateSevenZipAsync(archive, temp["kaynak"], level: 0);
 
         await using (var healthy = await Engine.OpenAsync(archive, OpenOptions.Default, Ct))
             Assert.True((await healthy.TestAsync(ct: Ct)).Success);
@@ -215,14 +209,13 @@ public class SevenZipEngineTests
     public async Task SolidArchive_OnlyRequestedEntriesAreCounted()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı.");
 
         using var temp = new TempDir();
         temp.WriteFile("kaynak/a.txt", string.Concat(Enumerable.Repeat("aaaa ", 5000)));
         temp.WriteFile("kaynak/b.txt", string.Concat(Enumerable.Repeat("bbbb ", 5000)));
         temp.WriteFile("kaynak/c.txt", "son dosya");
         var archive = temp["solid.7z"];
-        RunSevenZip("a", "-t7z", "-ms=on", archive, temp["kaynak"]);
+        await CreateSevenZipAsync(archive, temp["kaynak"]);
 
         await using var reader = await Engine.OpenAsync(archive, OpenOptions.Default, Ct);
         Assert.True(reader.IsSolid);
@@ -244,14 +237,13 @@ public class SevenZipEngineTests
     public async Task SolidArchive_ReportsBlockAndOpensMiddleEntry()
     {
         RequireSevenZip();
-        Assert.SkipUnless(File.Exists(SevenZipExe), "7z.exe bulunamadı.");
 
         using var temp = new TempDir();
         temp.WriteFile("kaynak/1.txt", "bir");
         temp.WriteFile("kaynak/2.txt", "iki");
         temp.WriteFile("kaynak/3.txt", "üç");
         var archive = temp["blok.7z"];
-        RunSevenZip("a", "-t7z", "-ms=on", archive, temp["kaynak"]);
+        await CreateSevenZipAsync(archive, temp["kaynak"]);
 
         await using var reader = await Engine.OpenAsync(archive, OpenOptions.Default, Ct);
         var files = reader.Entries.Where(e => !e.IsDirectory).OrderBy(e => e.Name).ToList();
@@ -503,6 +495,13 @@ public class SevenZipEngineTests
         public ValueTask<string?> GetPasswordAsync(string archivePath, CancellationToken ct = default) =>
             ValueTask.FromResult<string?>(passwords[Math.Min(Calls++, passwords.Length - 1)]);
     }
+
+    /// <summary>LZMA2, solid: resmî 7-Zip'in "7z a" komutunun ürettiği arşivle aynı ayarlar.</summary>
+    private static Task CreateSevenZipAsync(string archive, string source, int level = 5, string? password = null,
+        bool encryptHeaders = false, long? volumeSize = null) =>
+        Engine.CreateAsync(new CreateRequest(archive, [source],
+            new CompressionPreset("test", "7z", ArchiveFormat.SevenZip, "LZMA2", level, Solid: true, "test"),
+            password, encryptHeaders, volumeSize), ct: Ct);
 
     private static void RunSevenZip(params string[] args)
     {

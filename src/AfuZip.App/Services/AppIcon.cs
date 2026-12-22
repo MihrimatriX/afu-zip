@@ -9,6 +9,12 @@ internal static class AppIcon
 
     public static string? PngPath => Existing("AfuZip.png");
 
+    /// <summary>Başlık çubuğu boyunda okunan sade çizim.</summary>
+    public static string? SmallPngPath => Existing("AfuZip-kucuk.png");
+
+    /// <summary>Arşiv dosyalarının Explorer simgesi.</summary>
+    public static string? ArchiveIcoPath => Existing("Arsiv.ico");
+
     public static void Apply(AppWindow window)
     {
         if (IcoPath is { } ico)

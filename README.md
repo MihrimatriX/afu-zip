@@ -5,7 +5,7 @@
 <h1 align="center">AFU Zip</h1>
 
 <p align="center">
-  Windows için sade ve güçlü arşiv programı: 7-Zip'in motoru, tek pencere, gereksiz hiçbir şey.<br>
+  <b>Aç, çıkar, sıkıştır.</b> Windows için sade ve güçlü arşiv programı; gereken her şey içinde.<br>
   <a href="https://mihrimatrix.github.io/afu-zip/"><b>Tanıtım sitesi</b></a> ·
   <a href="https://github.com/MihrimatriX/afu-zip/releases/latest">İndir</a> ·
   <a href="docs/KULLANIM.md">Kullanım kılavuzu</a> ·
@@ -22,15 +22,23 @@
 <p align="center">
   <img src="docs/assets/screens/arsiv-koyu.png" width="760" alt="Koyu temada AFU Zip: klasör ağacı ve arşiv içeriği">
 </p>
+<p align="center">
+  <img src="docs/assets/screens/olustur.png" width="494" alt="Arşiv oluştur: altı amaç kartı, her birinde tahmini boyut ve süre">
+  <img src="docs/assets/screens/ilerleme.png" width="262" alt="İlerleme penceresi: sıkıştırdıkça kapanan fermuar">
+</p>
 
 > **Geliştirme sürümü (v0.7).** [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında kurulum programı
-> (`AfuZip-…-setup-x64.exe`, yönetici izni istemez) ve taşınabilir zip var. 7-Zip motoru pakete dahildir; ayrıca bir şey
+> (`AfuZip-…-setup-x64.exe`, yönetici izni istemez) ve taşınabilir zip var. Arşiv motorları pakete dahildir; ayrıca bir şey
 > kurmanız gerekmez. Hata bulursanız [issue açın](https://github.com/MihrimatriX/afu-zip/issues/new/choose).
 
 - **Her biçimi açar:** 7z, ZIP, RAR, TAR ve sıkıştırılmış türleri, ISO, CAB, WIM ve 7-Zip'in tanıdığı ~50 biçim; iç içe arşivler aynı sekmede.
-- **Amaç seçerek sıkıştırır:** Hızlı, Dengeli, Maksimum, Paylaşım, Geliştirici; boyut ve süre tahminiyle. AES-256, cilt bölme.
+- **Tek tıkla çıkarır:** arşivin yanına, dağınıksa kendi klasörüne; bitince "Klasörü aç".
+- **Amaç seçerek sıkıştırır:** Hızlı, Dengeli, Maksimum, Arşivlik, Paylaşım, Geliştirici; her birinin tahmini boyutu ve süresi kartında yazar. AES-256, parçalara bölme.
+- **Bütün yöntemler, bütün çekirdekler:** LZMA2, Fast LZMA2, Zstandard, Brotli, LZ4, PPMd, BZip2 ve ötesi. Sözlük, iş
+  parçacığı ve bellek bilgisayarınıza göre ayarlanır, isterseniz elle seçilir ([ölçümler](docs/OLCUMLER.md)).
+- **Kendi kendine yeter:** iki arşiv motoru da (7-Zip ve 7-Zip ZS) uygulamanın içindedir.
 - **Arşivi yerinde düzenler:** ekle, sil, yeniden adlandır; yarıda kalan işlem eski arşivi bozmaz.
-- **Windows ile bütünleşir:** Explorer sağ tık menüsü (buraya çıkar, klasöre çıkar, 7z/zip olarak sıkıştır), "Birlikte aç",
+- **Windows ile bütünleşir:** Explorer sağ tık menüsü (buraya çıkar, klasöre çıkar, 7z, 7z (maksimum) ya da zip olarak sıkıştır), "Birlikte aç",
   Explorer'a sürükleyip bırakma, dışarıda düzenlenen dosyayı arşive geri yazma, görev çubuğunda ilerleme, bildirimler.
 - **Güvenli varsayılanlar:** zip slip, zip bomb, ADS ve aygıt adlarına karşı korumalı çıkarma; Mark-of-the-Web korunur.
 
@@ -46,21 +54,38 @@ olmadan da çalışır; sağ tık menüsü o zaman sabit başlıklarla gelir.
 git clone https://github.com/MihrimatriX/afu-zip.git
 cd afu-zip
 
-# Arşiv motoru: resmî 7-Zip paketinden SHA-256 doğrulamasıyla 7z.dll
-./tools/fetch-engine.ps1 -Platform x64 -Out artifacts/engine
-$env:AFUZIP_7Z_DLL = "$PWD\artifacts\engine\7z.dll"
+# Arşiv motorları: resmî paketlerden, SHA-256 doğrulamasıyla (artifacts/engine/x64)
+./tools/fetch-engine.ps1 -Platform x64
 
 dotnet test --project tests/AfuZip.Tests     # testler
 dotnet run --project src/AfuZip.App          # arayüz
 dotnet run --project src/AfuZip.Cli -- formats
 ```
 
-`AFUZIP_7Z_DLL` ayarlı değilse AFU Zip sırayla kurulu [7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd)'ye, uygulama
-klasörüne ve kurulu [7-Zip](https://www.7-zip.org/)'ye bakar. Zstandard ile sıkıştırma (Hızlı ve Geliştirici presetleri)
-için 7-Zip ZS gerekir; kuruluysa kendiliğinden kullanılır.
+Derleme iki motoru da çıktıya kopyalar (`Directory.Build.targets`); motorlar indirilmemişse uyarır, yayımlama ise durur.
 
-Sürüm çıkarmak: `Directory.Build.props` içindeki `<Version>` yükseltilip main'e gönderilince `release` iş akışı kurulum
-programını ve zip paketlerini derleyip GitHub'da yayınlar. Değişiklikler: [CHANGELOG.md](CHANGELOG.md).
+| DLL | Görevi |
+| --- | --- |
+| `7z.dll` ([7-Zip](https://www.7-zip.org/)) | Arşivleri açar ve LZMA2, Deflate, BZip2, PPMd gibi standart yöntemlerle yazar. Güvenlik düzeltmeleri önce buraya gelir. |
+| `7z-zs.dll` ([7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd)) | Yalnızca resmî motorun yapamadığı: Fast LZMA2, Zstandard, Brotli, LZ4, LZ5 ve Lizard ile yazma, bu yöntemlerle yapılmış arşivleri açma |
+
+Başka bir DLL denemek için `AFUZIP_7Z_DLL` ve `AFUZIP_7Z_ZS_DLL` ortam değişkenleri kullanılır.
+
+### Paketler
+
+| Ne zaman | İş akışı | Sonuç |
+| --- | --- | --- |
+| Herhangi bir dala kod gönderilince | [`package`](https://github.com/MihrimatriX/afu-zip/actions/workflows/package.yml) | Testler geçerse x64 ve ARM64 için kurulum programı ve taşınabilir zip; çalışmanın sayfasında "Artifacts" altında, 30 gün (indirmek için GitHub girişi gerekir). Sürüm: `0.7.1-dev.42` |
+| `Directory.Build.props` içindeki `<Version>` yükseltilip main'e gönderilince | [`release`](https://github.com/MihrimatriX/afu-zip/actions/workflows/release.yml) | Aynı paketler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında yayınlanır |
+
+İkisi de aynı betiği kullanır; paketi kendi bilgisayarınızda da yapabilirsiniz (CMake, MSVC ve Inno Setup 6 gerekir):
+
+```powershell
+./tools/package.ps1                             # artifacts/ içine: kurulum programı ve taşınabilir zip
+./tools/package.ps1 -SkipShell -SkipInstaller   # yalnızca .NET SDK ile, Explorer eklentisiz zip
+```
+
+Değişiklikler: [CHANGELOG.md](CHANGELOG.md).
 
 ## Yapı
 
@@ -74,8 +99,8 @@ programını ve zip paketlerini derleyip GitHub'da yayınlar. Değişiklikler: [
 | `AfuZip.ShellExtension` | C++ Explorer eklentisi (`IExplorerCommand`): klasik menüde dinamik başlıklar, Windows 11 menüsü için paketli COM sunucusu |
 | `AfuZip.Tests` | xUnit v3: çoğu her platformda, 7z.dll testleri yalnızca Windows'ta |
 | `installer/` | Inno Setup kurulum programı (kullanıcı başına, `--register` / `--unregister`) |
-| `tools/` | Motor indirme, eklenti derleme ve imzalama, ekran görüntüsü betikleri; Windows 11 menüsü için sparse paket bildirimi |
-| `docs/` | Tanıtım sitesi (GitHub Pages) ve kullanım kılavuzu |
+| `tools/` | Paketleme, motor indirme, eklenti derleme ve imzalama, simge çizimi, ekran görüntüsü betikleri; Windows 11 menüsü için sparse paket bildirimi |
+| `docs/` | Tanıtım sitesi (GitHub Pages), kullanım kılavuzu, ölçümler ve kimlik kuralları ([KIMLIK.md](docs/KIMLIK.md)) |
 
 ## Güvenlik varsayılanları
 
@@ -98,11 +123,11 @@ Güvenlik açığı bildirimi: [SECURITY.md](SECURITY.md).
 | 2 | Önizleme (0.6'da kaldırıldı: AFU Zip yalnızca arşiv programı) | ― |
 | 3 | Oluşturma ve düzenleme: presetler, tahmin, AES-256, ciltler, ekle/sil/yeniden adlandır | ✅ |
 | 4 | Windows entegrasyonu: sağ tık menüsü, Birlikte aç, dışarı sürükle, dışarıda düzenle, bildirimler, görev çubuğu, kurulum programı | ✅ |
-| 5 | Sıkıştırma gücü: dosya türüne göre yöntem (metne PPMd, WAV'a Delta, programlara BCJ2), büyük sözlük, "Arşivlik" kipi | sırada |
+| 5 | Sıkıştırma gücü: bütün yöntemler pakette, donanıma göre ayar, büyük sözlük, "Arşivlik" kipi, paralel açma ✅; dosya türüne göre yöntem (metne PPMd, WAV'a Delta) | sürüyor |
 | 6 | İmzalı sürüm (Windows 11 yeni menüsü, SmartScreen uyarısız kurulum), sertleştirme ve 1.0 | imza başvurusu ([SIGNING.md](SIGNING.md)) |
 
 ## Lisans
 
-AFU Zip [MIT lisansı](LICENSE) ile dağıtılır. Paketlerdeki 7z.dll, 7-Zip'in değiştirilmemiş resmî ikilisidir (GNU LGPL 2.1 +
-unRAR kısıtı) ve lisans metni `7-Zip-License.txt` olarak yanında gelir. RAR yalnızca okunur, çünkü unRAR lisansı kodun RAR
+AFU Zip [MIT lisansı](LICENSE) ile dağıtılır. Paketlerdeki `7z.dll` ve `7z-zs.dll`, 7-Zip ile 7-Zip ZS'nin
+değiştirilmemiş ikilileridir (GNU LGPL 2.1 + unRAR kısıtı); lisans metinleri yanlarında gelir. RAR yalnızca okunur, çünkü unRAR lisansı kodun RAR
 sıkıştırıcısı yapmak için kullanılmasını yasaklar. Diğer bileşenler: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

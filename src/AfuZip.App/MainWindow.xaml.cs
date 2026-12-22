@@ -36,11 +36,8 @@ public sealed partial class MainWindow : Window
         SetTitleBar(DragRegion);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppIcon.Apply(AppWindow);
-        if (AppIcon.PngPath is { } png)
-        {
+        if (AppIcon.SmallPngPath is { } png)
             TitleIcon.Source = new BitmapImage(new Uri(png));
-            HomeIcon.Source = TitleIcon.Source;
-        }
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
         ShellSuggestion.IsOpen = !ShellIntegration.IsRegistered && !SettingsStore.Current.HideShellSuggestion;
         EngineWarning.IsOpen = !ViewModel.Engine.IsAvailable;
@@ -88,9 +85,15 @@ public sealed partial class MainWindow : Window
 
     private void OnSettingsChanged() => WindowTheme.Apply(this);
 
-    /// <summary>Durum çubuğunun yerine: alt ortada birkaç saniyelik bildirim. Hatalar daha uzun kalır.</summary>
-    private void ShowToast(string message, NoticeKind kind)
+    /// <summary>
+    /// Alt ortada birkaç saniyelik bildirim. Hatalar ve düğmesi olan bildirimler daha uzun kalır.
+    /// </summary>
+    /// <param name="revealPath">Varsa "Klasörü aç" düğmesi bu klasörü ya da dosyayı gösterir.</param>
+    private void ShowToast(string message, NoticeKind kind, string? revealPath = null)
     {
+        ToastAction.Tag = revealPath;
+        ToastAction.Content = Directory.Exists(revealPath) ? "Klasörü aç" : "Dosyayı göster";
+        ToastAction.Visibility = revealPath is null ? Visibility.Collapsed : Visibility.Visible;
         Toast.Severity = kind switch
         {
             NoticeKind.Success => InfoBarSeverity.Success,
@@ -101,8 +104,15 @@ public sealed partial class MainWindow : Window
         Toast.Message = message;
         Toast.IsOpen = true;
         _toastTimer.Stop();
-        _toastTimer.Interval = TimeSpan.FromSeconds(kind is NoticeKind.Error or NoticeKind.Warning ? 9 : 4);
+        _toastTimer.Interval = TimeSpan.FromSeconds(kind is NoticeKind.Error or NoticeKind.Warning ? 9 : revealPath is null ? 4 : 7);
         _toastTimer.Start();
+    }
+
+    private void OnToastAction(object sender, RoutedEventArgs e)
+    {
+        if (ToastAction.Tag is string path)
+            Notifications.Reveal(path);
+        Toast.IsOpen = false;
     }
 
     /// <summary>Simge durumuna küçült / kapat düğmeleri sekmelerin üstüne binmesin.</summary>
@@ -130,7 +140,7 @@ public sealed partial class MainWindow : Window
                 {
                     Tag = tab,
                     Header = tab.Title,
-                    IconSource = new FontIconSource { Glyph = "" },
+                    IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri("ms-appx:///Assets/Arsiv-kucuk.png")) },
                 };
                 ToolTipService.SetToolTip(item, tab.ArchivePath);
                 AddView(tab, new ArchiveView(tab, () => Handle));
@@ -172,6 +182,7 @@ public sealed partial class MainWindow : Window
         foreach (var (viewKey, view) in _views)
             view.Visibility = Equals(viewKey, key) ? Visibility.Visible : Visibility.Collapsed;
         Home.Visibility = key is null ? Visibility.Visible : Visibility.Collapsed;
+        TitleName.Visibility = Tabs.TabItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SyncSelectedTab()
@@ -228,7 +239,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnAddTabClick(TabView sender, object args) => await PickAndOpenAsync();
+    /// <summary>"+" tarayıcıdaki gibi başlangıç ekranını gösterir: bırak, aç, oluştur ya da son açılanlardan seç.</summary>
+    private void OnAddTabClick(TabView sender, object args)
+    {
+        ViewModel.SelectedTab = null;
+        Tabs.SelectedItem = null;
+        ShowView(null);
+    }
 
     private async void OnCloseTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -294,12 +311,22 @@ public sealed partial class MainWindow : Window
         {
             e.AcceptedOperation = DataPackageOperation.Copy;
             e.DragUIOverride.Caption = "Aç veya arşivle";
+            HighlightDrop(true);
         }
+    }
+
+    private void OnDragLeave(object sender, DragEventArgs e) => HighlightDrop(false);
+
+    private void HighlightDrop(bool active)
+    {
+        HomeZipper.Value = active ? 100 : 38;
+        DropHighlight.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Arşivler açılır; arşiv olmayan dosya ve klasörlerle "arşiv oluştur" diyaloğu açılır.</summary>
     private async void OnDrop(object sender, DragEventArgs e)
     {
+        HighlightDrop(false);
         if (!e.DataView.Contains(StandardDataFormats.StorageItems) || e.DataView.Contains(ArchiveView.InternalDragFormat))
             return;
 
@@ -348,12 +375,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Sağ tık "Arşive ekle…": pencere yeni açıldıysa içerik yüklenene kadar beklenir (diyalog XamlRoot ister).</summary>
     internal async Task ShowCreateDialogWhenReadyAsync(IReadOnlyList<string> sources)
     {
-        if (Content.XamlRoot is null && Content is FrameworkElement root)
-        {
-            var loaded = new TaskCompletionSource();
-            root.Loaded += (_, _) => loaded.TrySetResult();
-            await loaded.Task;
-        }
+        await WindowTheme.WhenReadyAsync(this);
         await ShowCreateDialogAsync(sources);
     }
 

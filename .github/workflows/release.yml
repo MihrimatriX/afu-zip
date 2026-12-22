@@ -17,15 +17,12 @@ on:
 permissions:
   contents: write
 
-env:
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-
 jobs:
   version:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - id: check
@@ -38,70 +35,17 @@ jobs:
             echo "$tag zaten yayınlanmış; yeni paket yok."
           else
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
             echo "Yayınlanacak: $tag"
           fi
 
+  # Testler, derleme ve kurulum denemesi package.yml'de: her gönderimdeki geliştirme paketiyle aynı yol.
   package:
     needs: version
     if: needs.version.outputs.tag != ''
-    runs-on: windows-latest
-    strategy:
-      matrix:
-        include:
-          - platform: x64
-            rid: win-x64
-          - platform: ARM64
-            rid: win-arm64
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      # .NET ve Windows App SDK pakete dahil: hedef bilgisayarda hiçbir şey kurulu olmasa da çalışır.
-      - name: Yayımla
-        run: dotnet publish src/AfuZip.App -c Release -p:Platform=${{ matrix.platform }} -r ${{ matrix.rid }} --self-contained true -o publish/AfuZip
-
-      - name: Explorer eklentisi
-        shell: pwsh
-        run: |
-          $version = '${{ needs.version.outputs.tag }}'.TrimStart('v')
-          ./tools/build-shell.ps1 -Platform ${{ matrix.platform }} -Out publish/AfuZip -Version $version
-
-      # Arşiv motoru pakete dahil: kullanıcının 7-Zip kurmasına gerek yok.
-      - name: 7-Zip motoru
-        shell: pwsh
-        run: ./tools/fetch-engine.ps1 -Platform ${{ matrix.platform }} -Out publish/AfuZip
-
-      - name: Paketi denetle ve sıkıştır
-        shell: pwsh
-        run: |
-          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7-Zip-License.txt', 'Assets/AfuZip.ico') {
-            if (-not (Test-Path "publish/AfuZip/$f")) { throw "Pakette eksik: $f" }
-          }
-          Compress-Archive -Path publish/AfuZip -DestinationPath "AfuZip-${{ needs.version.outputs.tag }}-${{ matrix.rid }}.zip"
-          Get-ChildItem *.zip | Format-Table Name, Length
-
-      - name: Kurulum programı
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          $version = '${{ needs.version.outputs.tag }}'.TrimStart('v')
-          $arch = '${{ matrix.platform }}'.ToLowerInvariant()
-          & $iscc /Q "/DAppVersion=$version" "/DArch=$arch" "/DSourceDir=$PWD\publish\AfuZip" installer/AfuZip.iss
-          if ($LASTEXITCODE) { throw "Kurulum programı derlenemedi" }
-          Move-Item artifacts/AfuZip-*-setup-*.exe .
-          Get-ChildItem *.exe | Format-Table Name, Length
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: AfuZip-${{ matrix.rid }}
-          path: |
-            AfuZip-*.zip
-            AfuZip-*-setup-*.exe
-          if-no-files-found: error
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   publish:
     needs: [version, package]
@@ -111,6 +55,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+          skip-decompress: true # taşınabilir zip açılmadan, olduğu gibi yayınlanır
 
       - name: Sürümü oluştur
         env:
@@ -125,7 +70,9 @@ jobs:
           "Ekle" düğmesi ya da **Ayarlar → Explorer sağ tık menüsü**.
 
           - **x64**: çoğu bilgisayar. **ARM64**: Snapdragon işlemcili Windows bilgisayarlar.
-          - 7-Zip motoru (`7z.dll`, GNU LGPL) pakete dahildir; ayrıca 7-Zip kurmanız gerekmez.
+          - Arşiv motorları (7-Zip ve 7-Zip ZS, GNU LGPL) pakete dahildir; ayrıca hiçbir şey kurmanız gerekmez.
+          - "Hızlı" amaçla yapılan 7z'ler Zstandard kullanır: AFU Zip, NanaZip ve 7-Zip ZS açar, resmî 7-Zip açamaz.
+            Başkasına gönderirken "Dengeli", "Maksimum" ya da "Paylaşım"ı seçin.
           - Windows 11'de menü şimdilik "Daha fazla seçenek göster" altında (7-Zip gibi). Üstteki yeni menü imzalı
             sürümle gelecek.
           - Windows SmartScreen imzasız olduğu için uyarabilir: "Ek bilgi → Yine de çalıştır".

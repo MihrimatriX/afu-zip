@@ -1,0 +1,29 @@
+<Project>
+  <!--
+    Arşiv motorları (7z.dll, 7z-zs.dll) BundleEngine=true olan her projenin çıktısına ve yayınına kopyalanır: uygulama
+    çalışırken bilgisayarda kurulu hiçbir şeye ihtiyaç duymaz. DLL'leri tools/fetch-engine.ps1 indirir.
+  -->
+  <PropertyGroup Condition="'$(BundleEngine)' == 'true'">
+    <EngineArch Condition="'$(RuntimeIdentifier)' == 'win-arm64' Or '$(Platform)' == 'ARM64'">arm64</EngineArch>
+    <EngineArch Condition="'$(EngineArch)' == '' And '$(RuntimeIdentifier)' == '' And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</EngineArch>
+    <EngineArch Condition="'$(EngineArch)' == ''">x64</EngineArch>
+    <EngineDir>$(MSBuildThisFileDirectory)artifacts/engine/$(EngineArch)/</EngineDir>
+    <HasEngine Condition="Exists('$(EngineDir)7z.dll') And Exists('$(EngineDir)7z-zs.dll')">true</HasEngine>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(BundleEngine)' == 'true' And '$(HasEngine)' == 'true'">
+    <None Include="$(EngineDir)*.dll;$(EngineDir)*.txt;$(MSBuildThisFileDirectory)licenses/7-Zip-ZS-codecs.txt"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="WarnMissingEngine" BeforeTargets="CoreCompile"
+          Condition="'$(BundleEngine)' == 'true' And '$(HasEngine)' != 'true' And '$(OS)' == 'Windows_NT'">
+    <Warning Text="Arşiv motoru yok ($(EngineDir)); çıktı yalnızca zip ve tar açar. Önce: ./tools/fetch-engine.ps1 -Platform $(EngineArch)" />
+  </Target>
+
+  <!-- Eksik paket yayınlanmasın. -->
+  <Target Name="RequireEngine" BeforeTargets="PrepareForPublish"
+          Condition="'$(BundleEngine)' == 'true' And '$(HasEngine)' != 'true' And '$(OS)' == 'Windows_NT'">
+    <Error Text="Arşiv motoru olmadan yayımlanamaz ($(EngineDir)). Önce: ./tools/fetch-engine.ps1 -Platform $(EngineArch)" />
+  </Target>
+</Project>

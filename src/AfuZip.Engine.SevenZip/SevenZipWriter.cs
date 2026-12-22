@@ -13,10 +13,11 @@ namespace AfuZip.Engine.SevenZip;
 /// </summary>
 internal static class SevenZipProperties
 {
+    /// <param name="tuning">Donanıma göre hesaplanan sözlük, kelime boyu ve bellek sınırı; null ise 7-Zip'in varsayılanları.</param>
     public static IReadOnlyList<(string Name, string Value)> For(string handler, CompressionPreset preset, bool encrypted,
-        bool encryptHeaders, int? threads)
+        bool encryptHeaders, int? threads, CompressionTuning? tuning = null)
     {
-        var mt = threads is > 0 ? threads.Value.ToString() : "on";
+        var mt = (tuning?.Threads ?? threads) is > 0 and var count ? count.ToString() : "on";
         var method = preset.Method.Equals("Store", StringComparison.OrdinalIgnoreCase) ? "Copy" : preset.Method;
         var level = preset.Level.ToString();
 
@@ -26,29 +27,57 @@ internal static class SevenZipProperties
             [
                 ("x", level),
                 ("0", method), // ilk kodlayıcı (7z.exe: -m0=LZMA2)
+                .. MethodParameters(method, tuning, prefix: "0"),
                 ("s", preset.Solid ? "on" : "off"),
+                .. MemoryLimit(tuning),
                 ("mt", mt),
                 .. encrypted && encryptHeaders ? [("he", "on")] : Array.Empty<(string, string)>(),
             ],
             "zip" =>
             [
-                ("m", method),
+                // "ZSTD:mt1": dosya başına iş parçacığı. Verilmezse 7-Zip ZS her dosya için bütün çekirdekleri açar.
+                ("m", tuning?.ThreadsPerFile is { } perFile ? $"{method}:mt{perFile}" : method),
                 ("x", level),
+                .. MethodParameters(method, tuning, prefix: ""),
+                .. MemoryLimit(tuning),
                 ("mt", mt),
                 ("cu", "on"), // adlar her zaman UTF-8: Türkçe karakterler başka araçlarda bozulmasın
                 .. encrypted ? [("em", "AES256")] : Array.Empty<(string, string)>(),
             ],
-            "xz" or "bzip2" or "zstd" => [("x", level), ("mt", mt)],
+            "xz" => [("x", level), .. MethodParameters("LZMA2", tuning, prefix: ""), .. MemoryLimit(tuning), ("mt", mt)],
+            "bzip2" => [("x", level), ("mt", mt)],
+            "zstd" => [("x", level), ("mt", mt)],
             "gzip" => [("x", level)],
             _ => [],
         };
     }
 
+    /// <summary>Yöntemin kendi ayarları: LZMA ailesinde d (sözlük) ve fb (kelime), PPMd'de mem ve o. 7z'de "0d" gibi önekli.</summary>
+    private static IEnumerable<(string, string)> MethodParameters(string method, CompressionTuning? tuning, string prefix)
+    {
+        var (dictionary, word) = method.ToUpperInvariant() switch
+        {
+            "LZMA" or "LZMA2" or "FLZMA2" => ("d", "fb"),
+            "PPMD" => ("mem", "o"),
+            "DEFLATE" or "DEFLATE64" => ("", "fb"),
+            _ => ("", ""),
+        };
+        // "b" son eki bayt demektir; eksiz sayıyı 7-Zip 2'nin üssü sanır.
+        if (dictionary.Length > 0 && tuning?.Dictionary is { } bytes)
+            yield return (prefix + dictionary, $"{bytes}b");
+        if (word.Length > 0 && tuning?.WordSize is { } size)
+            yield return (prefix + word, size.ToString());
+        if (tuning?.BlockSize is { } block && method.Equals("LZMA2", StringComparison.OrdinalIgnoreCase))
+            yield return (prefix + "c", $"{block}b");
+    }
+
+    private static IEnumerable<(string, string)> MemoryLimit(CompressionTuning? tuning) =>
+        tuning is null ? [] : [("memuse", $"{tuning.MemoryLimit}b")];
+
     /// <summary>İstenen yöntem bu 7z.dll'de yoksa (ana 7-Zip'te ZSTD yok) en yakın yedek.</summary>
     public static CompressionPreset? Fallback(string handler, CompressionPreset preset) => handler.ToLowerInvariant() switch
     {
-        "7z" when !preset.Method.Equals("LZMA2", StringComparison.OrdinalIgnoreCase) =>
-            preset with { Method = "LZMA2", Level = Math.Clamp(preset.Level <= 3 ? 1 : preset.Level, 0, 9) },
+        "7z" when !preset.Method.Equals("LZMA2", StringComparison.OrdinalIgnoreCase) => preset.ToLzma2(),
         "zip" when !preset.Method.Equals("Deflate", StringComparison.OrdinalIgnoreCase) =>
             preset with { Method = "Deflate", Level = Math.Clamp(preset.Level, 0, 9) },
         _ => null,
@@ -65,7 +94,9 @@ internal static class SevenZipProperties
 /// <summary>7z.dll ile arşiv oluşturma ve var olan arşivi güncelleme (IOutArchive.UpdateItems).</summary>
 internal static class SevenZipWriter
 {
-    public static void Create(SevenZipLibrary library, CreateRequest request, IProgress<ArchiveProgress>? progress, CancellationToken ct)
+    /// <param name="libraryFor">(işleyici, yöntem) → yazacak motor.</param>
+    public static void Create(Func<string, string, SevenZipLibrary> libraryFor, CreateRequest request,
+        IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         var sources = SourceCollector.Collect(request.Sources);
         if (sources.Count == 0)
@@ -74,7 +105,7 @@ internal static class SevenZipWriter
         var preset = request.Preset;
         if (preset.TarWrapped)
         {
-            CreateTarWrapped(library, request, sources, progress, ct);
+            CreateTarWrapped(libraryFor, request, sources, progress, ct);
             return;
         }
 
@@ -85,28 +116,28 @@ internal static class SevenZipWriter
 
         // Planlayıcı aynı adlı iki kaynağı (C:\a\x.txt ve D:\b\x.txt) tek girdiye indirir.
         var items = ArchiveUpdatePlanner.Plan([], new ArchiveUpdate(), sources);
+        var handler = SevenZipProperties.HandlerFor(preset.Format);
         using var target = new OutputTarget(request.ArchivePath, request.VolumeSize);
-        Write(library, SevenZipProperties.HandlerFor(preset.Format), items, source: null, preset, request.Password,
-            request.EncryptHeaders, request.Threads, target.Stream, progress, ct);
+        Write(libraryFor(handler, preset.Method), handler, items, source: null, preset, request.Password,
+            request.EncryptHeaders, request.Threads, request.MemoryLimit, target.Stream, progress, ct);
         target.Commit();
     }
 
-    /// <summary>Değişiklikleri geçici dosyaya yazar; yerine koymak çağıranın işi (önce kendi okuyucularını kapatır).</summary>
-    public static OutputTarget PrepareUpdate(SevenZipLibrary library, string archivePath, ArchiveUpdate update, OpenOptions options,
+    /// <summary>
+    /// Değişiklikleri geçici dosyaya yazar; yerine koymak çağıranın işi (önce kendi okuyucularını kapatır).
+    /// Verilen okuyucuyu kapatır.
+    /// </summary>
+    public static OutputTarget PrepareUpdate(SevenZipReader reader, string archivePath, ArchiveUpdate update,
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
-        // Komut satırından verilen parola, parola sağlayıcısının (diyalog) önüne geçer.
-        if (update.Password is { } given)
-            options = options with { Passwords = new StaticPasswordProvider(given) };
-
-        var reader = SevenZipReader.Open(library, archivePath, options, ct);
         try
         {
+            var library = reader.Library;
             var handler = reader.FormatName;
             if (handler.ToLowerInvariant() is "gzip" or "bzip2" or "xz" or "zstd")
                 throw new NotSupportedException($"{handler} tek dosyalık bir sarmalayıcı; içindeki arşiv yerinde düzenlenemez, yeniden oluşturun.");
             if (reader.IsMultiVolume || System.Text.RegularExpressions.Regex.IsMatch(archivePath, @"\.\d{3}$"))
-                throw new NotSupportedException("Ciltlere bölünmüş arşivler düzenlenemez; önce tek dosya olarak yeniden oluşturun.");
+                throw new NotSupportedException("Parçalara bölünmüş arşivler düzenlenemez; önce tek dosya olarak yeniden oluşturun.");
             if (library.FindFormat(handler) is not { CanUpdate: true })
                 throw new NotSupportedException($"{handler} arşivleri yalnızca okunabilir; düzenlenemez.");
             // Hatalı arşivi yeniden yazmak, okunamayan kısmı kalıcı olarak kaybettirir.
@@ -120,7 +151,7 @@ internal static class SevenZipWriter
             var target = new OutputTarget(archivePath);
             try
             {
-                Write(library, handler, items, reader.InArchive, preset, password, reader.HeadersEncrypted, threads: null,
+                Write(library, handler, items, reader.InArchive, preset, password, reader.HeadersEncrypted, threads: null, memoryLimit: null,
                     target.Stream, progress, ct);
                 return target;
             }
@@ -156,13 +187,14 @@ internal static class SevenZipWriter
 
     private static CompressionPreset DefaultPresetFor(string handler, bool solid) => handler.ToLowerInvariant() switch
     {
-        "7z" => CompressionPreset.Balanced with { Solid = solid },
+        // Güncellemeyi arşivi açan motor (çoğunlukla resmî 7-Zip) yapar; onun yazabildiği yöntem seçilir.
+        "7z" => CompressionPreset.Balanced.ToLzma2() with { Solid = solid },
         "zip" => CompressionPreset.Share,
         _ => new CompressionPreset(handler, handler, ArchiveFormat.Unknown, "Copy", 0, false, ""),
     };
 
     /// <summary>tar.gz, tar.xz, tar.zst: önce tar geçici dosyaya, sonra tek akış olarak sıkıştırılır.</summary>
-    private static void CreateTarWrapped(SevenZipLibrary library, CreateRequest request, IReadOnlyList<SourceItem> sources,
+    private static void CreateTarWrapped(Func<string, string, SevenZipLibrary> libraryFor, CreateRequest request, IReadOnlyList<SourceItem> sources,
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         var final = Path.GetFullPath(request.ArchivePath);
@@ -175,15 +207,16 @@ internal static class SevenZipWriter
             var tarPreset = new CompressionPreset("tar", "TAR", ArchiveFormat.Tar, "Copy", 0, false, "");
             using (var tar = new FileStream(tarPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 20))
             {
-                Write(library, "tar", ArchiveUpdatePlanner.Plan([], new ArchiveUpdate(), sources), null, tarPreset,
-                    null, false, null, tar, Phase(progress, 0, inputBytes, 2 * inputBytes), ct);
+                Write(libraryFor("tar", "Copy"), "tar", ArchiveUpdatePlanner.Plan([], new ArchiveUpdate(), sources), null, tarPreset,
+                    null, false, null, null, tar, Phase(progress, 0, inputBytes, 2 * inputBytes), ct);
             }
 
             var tarSize = new FileInfo(tarPath).Length;
             var item = new UpdateItem.Add(new SourceItem(tarPath, tarName, false, tarSize), tarName);
             using var target = new OutputTarget(final, request.VolumeSize);
-            Write(library, SevenZipProperties.HandlerFor(request.Preset.Format), [item], null, request.Preset, null, false,
-                request.Threads, target.Stream, Phase(progress, inputBytes, inputBytes, 2 * inputBytes), ct);
+            var handler = SevenZipProperties.HandlerFor(request.Preset.Format);
+            Write(libraryFor(handler, request.Preset.Method), handler, [item], null, request.Preset, null, false,
+                request.Threads, request.MemoryLimit, target.Stream, Phase(progress, inputBytes, inputBytes, 2 * inputBytes), ct);
             target.Commit();
         }
         finally
@@ -212,7 +245,7 @@ internal static class SevenZipWriter
     }
 
     private static void Write(SevenZipLibrary library, string handler, IReadOnlyList<UpdateItem> items, IInArchive? source,
-        CompressionPreset preset, string? password, bool encryptHeaders, int? threads, Stream output,
+        CompressionPreset preset, string? password, bool encryptHeaders, int? threads, long? memoryLimit, Stream output,
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         var format = library.FindFormat(handler) ?? throw new NotSupportedException($"Bu 7z.dll '{handler}' biçimini tanımıyor.");
@@ -220,6 +253,8 @@ internal static class SevenZipWriter
             throw new NotSupportedException($"{format.Name} biçiminde arşiv oluşturulamaz (yalnızca okunur).");
         if (password is not null && handler is not ("7z" or "zip"))
             throw new NotSupportedException($"{format.Name} biçimi şifrelemeyi desteklemiyor; 7z veya zip seçin.");
+        if (password is not null && handler == "zip" && ArchivePasswordRules.Problem(ArchiveFormat.Zip, password) is { } problem)
+            throw new NotSupportedException(problem);
 
         // Güncellemede aynı nesne kullanılır: 7-Zip eski girdileri sıkıştırılmış haliyle kopyalar.
         var created = source is null;
@@ -236,15 +271,18 @@ internal static class SevenZipWriter
                 preset = preset with { Method = "Copy" };
 
             // Yöntemin varlığı SetProperties'te değil UpdateItems'ta denetlenir; bu yüzden önceden bakılır.
-            if (library.EncoderMethods.Count > 0 && handler is "7z" or "zip" &&
-                !library.EncoderMethods.Contains(preset.Method) && !preset.Method.Equals("Copy", StringComparison.OrdinalIgnoreCase) &&
+            if (handler is "7z" or "zip" && !library.CanEncode(handler, preset.Method) &&
                 SevenZipProperties.Fallback(handler, preset) is { } fallback)
             {
                 Debug.WriteLine($"[7-Zip] {preset.Method} bu 7z.dll'de yok; {fallback.Method} kullanılıyor.");
                 preset = fallback;
             }
 
-            ApplyProperties(archive, handler, preset, password, encryptHeaders, threads);
+            // Sözlük ve bellek bu bilgisayara ve verinin boyuna göre: 7z.dll kendi başına bellek sınırı koymaz, 24 iş
+            // parçacığında seviye 9 yaklaşık 35 GB ister.
+            var input = CompressionInput.Of(items.OfType<UpdateItem.Add>().Select(i => i.Source));
+            var tuning = CompressionTuner.Tune(preset, input, SystemResources.Current(), threads, memoryLimit);
+            ApplyProperties(archive, handler, preset, password, encryptHeaders, tuning);
 
             var callback = new UpdateCallback(items, source, password, progress, ct);
             int hr;
@@ -274,9 +312,9 @@ internal static class SevenZipWriter
     }
 
     private static void ApplyProperties(IOutArchive archive, string handler, CompressionPreset preset, string? password,
-        bool encryptHeaders, int? threads)
+        bool encryptHeaders, CompressionTuning tuning)
     {
-        var properties = SevenZipProperties.For(handler, preset, password is not null, encryptHeaders, threads);
+        var properties = SevenZipProperties.For(handler, preset, password is not null, encryptHeaders, tuning.Threads, tuning);
         if (properties.Count == 0 || (object)archive is not ISetProperties setter)
             return;
 

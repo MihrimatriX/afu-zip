@@ -65,7 +65,19 @@ public sealed partial class ArchiveView : UserControl
             App.ShowJob(job);
     }
 
-    private void OnExtractHere(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(ExtractScope.All));
+    /// <summary>Seçim varsa yalnızca seçilenler, yoksa arşivin tamamı.</summary>
+    private ExtractScope Scope => ViewModel.HasSelection ? ExtractScope.Selection : ExtractScope.All;
+
+    private void OnExtract(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(Scope));
+
+    private void OnExtractAllHere(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(ExtractScope.All));
+
+    private async void OnExtractTo(object sender, RoutedEventArgs e)
+    {
+        var scope = Scope;
+        if (await PickFolderAsync() is { } folder)
+            Show(ViewModel.ExtractTo(scope, folder));
+    }
 
     private void OnExtractSelectionHere(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(ExtractScope.Selection));
 
@@ -157,7 +169,7 @@ public sealed partial class ArchiveView : UserControl
         menu.Items.Add(_openItem);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item("Buraya çıkar", null, OnExtractSelectionHere));
-        menu.Items.Add(Item("Klasöre çıkar…", null, OnExtractSelectionTo));
+        menu.Items.Add(Item("Başka klasöre çıkar…", null, OnExtractSelectionTo));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(_renameItem = Item("Yeniden adlandır", "F2", OnRename));
         menu.Items.Add(_deleteItem = Item("Sil", "Del", OnDelete));
@@ -226,7 +238,7 @@ public sealed partial class ArchiveView : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await new ContentDialog { XamlRoot = XamlRoot, Title = "Eklenemedi", Content = ex.Message, CloseButtonText = "Tamam" }.ShowAsync();
+            await Dialogs.ShowAsync(new ContentDialog { XamlRoot = XamlRoot, Title = "Eklenemedi", Content = ex.Message, CloseButtonText = "Tamam" });
             return;
         }
 
@@ -248,7 +260,7 @@ public sealed partial class ArchiveView : UserControl
                 CloseButtonText = "Vazgeç",
                 DefaultButton = ContentDialogButton.Secondary,
             };
-            policy = await dialog.ShowAsync() switch
+            policy = await Dialogs.ShowAsync(dialog) switch
             {
                 ContentDialogResult.Primary => ConflictPolicy.Replace,
                 ContentDialogResult.Secondary => ConflictPolicy.Skip,
@@ -280,12 +292,12 @@ public sealed partial class ArchiveView : UserControl
         {
             XamlRoot = XamlRoot,
             Title = "Arşivden silinsin mi?",
-            Content = $"{what} arşivden kalıcı olarak silinecek. Bu işlem geri alınamaz.",
+            Content = $"{what} arşivden silinecek. Bu geri alınamaz.",
             PrimaryButtonText = "Sil",
             CloseButtonText = "Vazgeç",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary)
             ViewModel.DeleteSelection();
     }
 
@@ -313,7 +325,7 @@ public sealed partial class ArchiveView : UserControl
         box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = box.Text.Trim().Length > 0 && box.Text.Trim() != name;
         dialog.IsPrimaryButtonEnabled = false;
 
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary)
             ViewModel.Rename(item, box.Text.Trim());
     }
 
@@ -502,7 +514,8 @@ public sealed partial class ArchiveView : UserControl
         panel.Children.Add(new TextBlock
         {
             Text = ViewModel.Title,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Style = (Style)Application.Current.Resources["LabelTextStyle"],
+            TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
         panel.Children.Add(new TextBlock
@@ -510,7 +523,6 @@ public sealed partial class ArchiveView : UserControl
             Text = ViewModel.ArchiveInfo,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
         });
         new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight }
             .ShowAt(MoreButton);
@@ -570,7 +582,7 @@ public sealed partial class ArchiveView : UserControl
     private void OnExtractHereAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        Show(ViewModel.ExtractHere(ViewModel.HasSelection ? ExtractScope.Selection : ExtractScope.All));
+        Show(ViewModel.ExtractHere(Scope));
     }
 
     private async void OnUpAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

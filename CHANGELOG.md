@@ -2,6 +2,49 @@
 
 Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/).
 
+## [Yayınlanmadı]
+
+### Eklendi
+- İkinci arşiv motoru da pakette: 7-Zip ZS 26.05 (`7z-zs.dll`). Zstandard, Fast LZMA2, Brotli, LZ4, LZ5, Lizard ve tar.zst
+  için artık hiçbir şey kurmak gerekmez.
+- "Arşivlik" amacı: LZMA2 9, 2 GB'a kadar sözlük.
+- Oluşturma penceresinde ve komut satırında bütün yöntemler, sözlük, kelime boyu ve bellek sınırı (`--method`,
+  `--dictionary`, `--word`, `--solid`, `--memory`); işin kullanacağı iş parçacığı, sözlük ve bellek önceden gösterilir.
+- Sağ tık menüsünde "7z olarak sıkıştır (maksimum)".
+- SSD'de zip ve çok bloklu 7z paralel açılır ve test edilir.
+- Presetlerin dayandığı ölçümler: `docs/OLCUMLER.md`.
+- Yeni kimlik: logo, uygulama ve arşiv dosyası simgeleri, marka renkleri ve yazı tipi. İlerleme çubuğu bir fermuar:
+  sıkıştırırken kapanır, çıkarırken açılır. Kurallar: `docs/KIMLIK.md`.
+- "Arşiv oluştur"da her amaç kartı kendi tahmini boyutunu ve süresini gösterir.
+- Biten işin bildiriminde "Klasörü aç" ya da "Dosyayı göster" düğmesi.
+- Her kod gönderiminde otomatik paket (`package` iş akışı): testler geçerse x64 ve ARM64 kurulum programı ve taşınabilir
+  zip. x64 kurulum programı yüklenmeden önce kurulup denenir. Yayınlanan sürüm de aynı yoldan geçer; aynı paket
+  bilgisayarda `tools/package.ps1` ile yapılır.
+
+### Değişti
+- Başlangıç ekranı: tek bırakma alanı, "Arşiv aç", "Arşiv oluştur" ve son açılanlar. **+** düğmesi bu ekrana döner.
+- Çıkarma tek tıkta: düğme seçime göre "Tümünü çıkar", "Seçileni çıkar" ya da "3 öğeyi çıkar" der.
+- "Arşiv oluştur" ad, klasör ve amaç sorar; geri kalanı "Gelişmiş ayarlar"dadır. Aynı adda arşiv varsa adın altında uyarır
+  ve boş bir ad önerir.
+- Vurgu rengi artık Windows'unki değil AFU Zip'inki. Yüksek karşıtlık temasında renkler Windows'undur.
+- Bütün iletiler sadeleşti ("312 dosya çıkarıldı."); teknik ayrıntılar "Arşiv bilgisi"ne taşındı.
+- Dengeli ve Maksimum, bütün çekirdekleri kullanan Fast LZMA2'ye geçti (arşivleri resmî 7-Zip de açar). Maksimum 1 GB'a
+  kadar sözlük kullanır.
+- Hızlı artık her bilgisayarda Zstandard 3 kullanır; bu arşivleri resmî 7-Zip açamaz, pencere bunu belirtir.
+- İş parçacığı, sözlük ve blok boyutu veriye, çekirdek sayısına ve boş belleğe göre ayarlanır.
+- Arşivleri her zaman paketteki resmî 7-Zip açar; 7-Zip ZS yalnızca onun tanımadığı yöntemlerde devreye girer. Motor arama
+  sırası: ortam değişkeni, uygulama klasörü, kurulu program.
+
+### Düzeltildi
+- Parola yanlış yazılınca iş başarısız sayılıyordu; artık yeniden sorulur. "Vazgeç" de hata olarak gösterilmez.
+- Sağ tıkla parolalı arşiv çıkarılırken parola penceresi açılmayabiliyordu.
+- Başarısız ya da iptal edilen çıkarma arkada boş klasör bırakıyordu.
+- Türkçe harfli zip parolası anlaşılmaz bir hata veriyordu; pencere artık nedenini yazar ve 7z önerir.
+- Uygulama teması Windows'unkinden farklıyken pencereler ve kapatma düğmesi yanlış renkte kalıyordu.
+- zip + Zstandard her dosyaya bütün iş parçacıklarını verip onlarca GB bellek kullanabiliyordu.
+- LZMA2 5 ve tar.xz birkaç yüz MB'lık işlerde çekirdeklerin çoğunu boş bırakıyordu.
+- Ekran okuyucu, amaç kartlarının adını okur.
+
 ## [0.7.1] - 2026-12-06
 
 ### Eklendi

@@ -183,6 +183,10 @@
       border: 0; border-radius: 6px; background: none; color: var(--ink); cursor: pointer; font: inherit;
     }
     .cmd:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+    .cmd.named { width: auto; white-space: nowrap; padding: 0 10px; gap: 8px; display: inline-flex; align-items: center; font-size: 0.84rem; }
+    .cmd.main { background: var(--blue); color: var(--on-blue); padding: 0 14px; margin-right: 6px; }
+    .cmd.main:hover { background: var(--blue-ink); }
+    .app-status { display: flex; justify-content: space-between; gap: 16px; padding: 7px 18px; border-top: 1px solid var(--line); background: var(--chrome); color: var(--muted); font-size: 0.8rem; }
     .cmd svg, .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
     .crumbs { display: flex; align-items: center; gap: 6px; margin-left: 14px; font-size: 0.86rem; color: var(--muted); min-width: 0; }
     .crumbs b { color: var(--ink); font-weight: 600; }
@@ -191,7 +195,7 @@
 
     .app-body { position: relative; height: 400px; display: flex; flex-direction: column; }
 
-    .tree .ico, .row.folder .ico { color: var(--brass); fill: color-mix(in srgb, var(--brass) 30%, transparent); }
+    .tree .ico, .row.folder .ico { color: var(--blue); }
 
     .list { display: flex; flex-direction: column; min-width: 0; overflow: auto; flex: 1; }
 
@@ -415,7 +419,7 @@
       .app-body { height: 380px; }
       .cols, .row { grid-template-columns: minmax(0, 1fr) 70px; }
       .cols span:nth-child(3), .row .ty { display: none; }
-      .crumbs span:not(:first-child) { display: none; }
+      .crumbs { display: none; }
       .estimate { padding: 22px 18px; }
       .facts { grid-template-columns: 1fr 1fr; }
       .facts div:last-child { grid-column: 1 / -1; }
@@ -460,7 +464,7 @@
             </a>
             <a class="button secondary" href="https://github.com/MihrimatriX/afu-zip">Kaynak kodu</a>
           </div>
-          <p class="status">Geliştirme sürümü, v0.7. Kurulum programı yönetici izni istemez; taşınabilir zip de var. 7-Zip motoru içinde, ayrıca bir şey kurmanız gerekmez. Windows 11, x64 veya ARM64.</p>
+          <p class="status">Geliştirme sürümü, v0.7. Kurulum programı yönetici izni istemez; taşınabilir zip de var. Arşiv motorları içinde, ayrıca bir şey kurmanız gerekmez. Windows 11, x64 veya ARM64.</p>
         </div>
       </div>
 
@@ -477,10 +481,10 @@
         </div>
 
         <div class="app-cmd">
-          <button class="cmd" type="button" id="do-extract" aria-label="Çıkar" title="Çıkar"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/></svg></button>
+          <button class="cmd named main" type="button" id="do-extract"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/></svg><span id="extract-label">Seçileni çıkar</span></button>
           <button class="cmd" type="button" aria-label="Ekle" title="Ekle" tabindex="-1"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
           <button class="cmd" type="button" aria-label="Sil" title="Sil" tabindex="-1"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg></button>
-          <button class="cmd" type="button" id="do-test" aria-label="Test et" title="Test et"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg></button>
+          <button class="cmd named" type="button" id="do-test"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>Test et</button>
           <span class="crumbs" aria-label="Konum"><span><b>proje.7z</b></span><span>›</span><span>src</span></span>
           <span class="cmd end" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></span>
           <span class="cmd" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="0.6"/><circle cx="8" cy="8" r="0.6"/><circle cx="12.5" cy="8" r="0.6"/></svg></span>
@@ -490,8 +494,8 @@
           <div class="list">
             <div class="cols" aria-hidden="true"><span>Ad</span><span>Boyut</span><span>Değiştirilme</span></div>
             <ul class="rows" aria-label="Arşivdeki dosyalar">
-              <li><button class="row folder" type="button" aria-pressed="false"><span class="nm"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span>Arayuz</span></span><span class="sz">38 KB</span><span class="ty">12.10.2026 18:40</span></button></li>
-              <li><button class="row folder" type="button" aria-pressed="false"><span class="nm"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span>Oyun</span></span><span class="sz">214 KB</span><span class="ty">30.10.2026 22:05</span></button></li>
+              <li><button class="row folder" type="button" data-files="5" aria-pressed="false"><span class="nm"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span>Arayuz</span></span><span class="sz">38 KB</span><span class="ty">12.10.2026 18:40</span></button></li>
+              <li><button class="row folder" type="button" data-files="10" aria-pressed="false"><span class="nm"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span>Oyun</span></span><span class="sz">214 KB</span><span class="ty">30.10.2026 22:05</span></button></li>
               <li><button class="row" type="button" aria-pressed="true"><span class="nm"><svg class="doc k-cs" aria-hidden="true"><use href="#i-doc"/></svg><span>Oyuncu.cs</span></span><span class="sz">6 KB</span><span class="ty">31.10.2026 09:12</span></button></li>
               <li><button class="row" type="button" aria-pressed="false"><span class="nm"><svg class="doc k-cs" aria-hidden="true"><use href="#i-doc"/></svg><span>Dusman.cs</span></span><span class="sz">9 KB</span><span class="ty">30.10.2026 23:48</span></button></li>
               <li><button class="row" type="button" aria-pressed="false"><span class="nm"><svg class="doc k-json" aria-hidden="true"><use href="#i-doc"/></svg><span>kayit.json</span></span><span class="sz">48 KB</span><span class="ty">29.10.2026 14:30</span></button></li>
@@ -500,8 +504,9 @@
               <li><button class="row" type="button" aria-pressed="false"><span class="nm"><svg class="doc k-exe" aria-hidden="true"><use href="#i-doc"/></svg><span>oyun.exe</span></span><span class="sz">12 MB</span><span class="ty">31.10.2026 10:44</span></button></li>
             </ul>
           </div>
-          <div class="toast" id="toast" role="status"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span id="toast-text">Test bitti: 8 dosya, hata yok</span></div>
+          <div class="toast" id="toast" role="status"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span id="toast-text">Arşiv sağlam: 21 dosya denetlendi.</span></div>
         </div>
+        <div class="app-status"><span>21 dosya · 13,5 MB · arşivde 4,1 MB (%30)</span><span id="picked">1 öğe seçili</span></div>
 
         <div class="zipper" aria-hidden="true"><div class="cover"></div><div class="slider"></div></div>
       </div>
@@ -510,7 +515,7 @@
     <section id="ozellikler">
       <div class="wrap">
         <h2>Neler yapar</h2>
-        <p class="intro">7-Zip'in motoru ve Windows 11'e yakışan, tek satırlık bir pencere. Önizleyici, reklam ya da araç çubuğu yok.</p>
+        <p class="intro">7-Zip'in motoru ve Windows 11'e yakışan sade bir pencere. Önizleyici de reklam da yok.</p>
         <dl class="features">
           <div class="feature">
             <dt>Her biçimi açar</dt>
@@ -531,7 +536,7 @@
             <dt>Amaç seçerek sıkıştırır</dt>
             <dd>
               LZMA2 mi Zstandard mı diye düşünmeniz gerekmez: amacınızı seçersiniz, AFU Zip biçimi ve ayarları belirler,
-              tahmini boyutu ve süreyi gösterir. İçeriğin çoğu zaten sıkıştırılmışsa (video, jpg) bunu da söyler.
+              tahmini boyutu, süreyi ve belleği gösterir. <strong>Bütün yöntemler pakettedir ve bütün çekirdekler kullanılır.</strong> İçeriğin çoğu zaten sıkıştırılmışsa (video, jpg) bunu da söyler.
               AES-256 şifreleme ve ciltlere bölme dahil.
             </dd>
           </div>
@@ -565,19 +570,27 @@
     <section id="ekran">
       <div class="wrap">
         <h2>Ekranda ne var</h2>
-        <p class="intro">Görüntüler uygulamanın kendisinden; her değişiklikte CI'da yeniden alınır.</p>
+        <p class="intro">Görüntüler uygulamanın kendisinden.</p>
         <div class="shots">
           <figure>
+            <img src="assets/screens/baslangic.png" width="1280" height="820" loading="lazy" alt="AFU Zip başlangıç ekranı: dosya bırakma alanı, Arşiv aç ve Arşiv oluştur düğmeleri, son açılan arşivler">
+            <figcaption>Başlangıç: bırakın, gerisini AFU Zip anlasın. Arşiv açılır, diğer dosyalar sıkıştırılır.</figcaption>
+          </figure>
+          <figure>
             <img src="assets/screens/arsiv-acik.png" width="1280" height="820" loading="lazy" alt="AFU Zip penceresinde açık proje.7z arşivi: klasörler ve dosyalar, boyut ve tarih sütunlarıyla">
-            <figcaption>Arşiv sekmesi: tek satırlık komut çubuğu, liste ve hiçbir şey daha.</figcaption>
+            <figcaption>Arşiv sekmesi: en sık yapılan iş tek tıkta, diğerleri adıyla yanında.</figcaption>
           </figure>
           <figure>
             <img src="assets/screens/arsiv-koyu.png" width="1280" height="820" loading="lazy" alt="Koyu temada AFU Zip: solda klasör ağacı, sağda yöntem ve boyut sütunlarıyla dosya listesi">
             <figcaption>Koyu tema ve klasör ağacı; pencere genişledikçe sütunlar açılır.</figcaption>
           </figure>
           <figure>
-            <img src="assets/screens/olustur.png" width="1280" height="820" loading="lazy" alt="Arşiv oluştur penceresi: Hızlı, Dengeli, Maksimum, Paylaşım ve Geliştirici amaçları">
-            <figcaption>Arşiv oluştururken codec değil amaç seçilir.</figcaption>
+            <img src="assets/screens/olustur.png" width="1280" height="820" loading="lazy" alt="Arşiv oluştur penceresi: ad, klasör ve altı amaç kartı; her kartta tahmini boyut ve süre">
+            <figcaption>Arşiv oluştururken amaç seçilir; her kart ne kadar yer ve süre gerektiğini söyler.</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/screens/ilerleme.png" width="544" height="162" loading="lazy" alt="İlerleme penceresi: Oyun kayıtları.7z, yüzde 17, kapanan fermuar, hız ve kalan süre">
+            <figcaption>İlerleme bir fermuardır: sıkıştırırken kapanır, çıkarırken açılır.</figcaption>
           </figure>
           <figure>
             <img src="assets/screens/explorer-menu.png" width="540" height="526" loading="lazy" alt="Windows 11 Explorer sağ tık menüsünde AFU Zip alt menüsü: Buraya çıkar, klasöre çıkar, Test et, 7z ve zip olarak sıkıştır">
@@ -591,32 +604,33 @@
       <div class="wrap">
         <h2>Codec değil, amaç seçin</h2>
         <p class="intro">
-          Yeni arşiv oluştururken beş amaçtan birini seçersiniz; AFU Zip biçimi ve ayarları belirleyip sonucu önceden
+          Yeni arşiv oluştururken altı amaçtan birini seçersiniz; AFU Zip biçimi ve ayarları belirleyip sonucu önceden
           tahmin eder. Gelişmiş ayarlar her zaman bir tık uzakta.
         </p>
 
         <div class="picker">
           <fieldset>
             <legend class="sr-only">Amaç</legend>
-            <label class="opt"><input type="radio" name="preset" value="fast"><span class="p-name">Hızlı</span><span class="p-when">Büyük dosyalar ve günlük yedek</span></label>
-            <label class="opt"><input type="radio" name="preset" value="balanced" checked><span class="p-name">Dengeli</span><span class="p-when">Kararsızsanız bu</span></label>
-            <label class="opt"><input type="radio" name="preset" value="max"><span class="p-name">Maksimum</span><span class="p-when">Arşivleme ve dağıtım</span></label>
-            <label class="opt"><input type="radio" name="preset" value="share"><span class="p-name">Paylaşım</span><span class="p-when">Karşı tarafın ne kullandığını bilmiyorsanız</span></label>
-            <label class="opt"><input type="radio" name="preset" value="dev"><span class="p-name">Geliştirici</span><span class="p-when">Linux, CI ve paket dosyaları (7-Zip ZS kuruluysa)</span></label>
+            <label class="opt"><input type="radio" name="preset" value="fast"><span class="p-name">Hızlı</span><span class="p-when">En kısa sürede biter</span></label>
+            <label class="opt"><input type="radio" name="preset" value="balanced" checked><span class="p-name">Dengeli</span><span class="p-when">Çoğu iş için doğru seçim</span></label>
+            <label class="opt"><input type="radio" name="preset" value="max"><span class="p-name">Maksimum</span><span class="p-when">Daha küçük arşiv, daha uzun süre</span></label>
+            <label class="opt"><input type="radio" name="preset" value="ultra"><span class="p-name">Arşivlik</span><span class="p-when">En küçük arşiv; çok uzun sürebilir</span></label>
+            <label class="opt"><input type="radio" name="preset" value="share"><span class="p-name">Paylaşım</span><span class="p-when">Her bilgisayarda açılan zip</span></label>
+            <label class="opt"><input type="radio" name="preset" value="dev"><span class="p-name">Geliştirici</span><span class="p-when">Linux ve sunucular için tar.zst</span></label>
           </fieldset>
 
           <div class="estimate" aria-live="polite">
-            <p class="est-format" id="est-format"><strong>7z</strong> <span>LZMA2, seviye 5, solid</span></p>
+            <p class="est-format" id="est-format"><strong>7z</strong> <span>Fast LZMA2, seviye 7, solid</span></p>
             <div class="bars">
-              <div class="bar"><span class="lbl">Kaynak</span><span class="track"><span class="fill src" style="--w:100%"></span></span><span class="val">2,40 GB</span></div>
-              <div class="bar"><span class="lbl">Arşiv</span><span class="track"><span class="fill" id="est-fill" style="--w:47%"></span></span><span class="val" id="est-size">1,12 GB</span></div>
+              <div class="bar"><span class="lbl">Kaynak</span><span class="track"><span class="fill src" style="--w:100%"></span></span><span class="val">504 MB</span></div>
+              <div class="bar"><span class="lbl">Arşiv</span><span class="track"><span class="fill" id="est-fill" style="--w:24%"></span></span><span class="val" id="est-size">122 MB</span></div>
             </div>
             <dl class="facts">
-              <div><dt>Süre</dt><dd id="est-time">yaklaşık 48 sn</dd></div>
-              <div><dt>Kazanç</dt><dd id="est-gain">%53 daha küçük</dd></div>
+              <div><dt>Süre</dt><dd id="est-time">12 sn</dd></div>
+              <div><dt>Kazanç</dt><dd id="est-gain">%76 daha küçük</dd></div>
               <div><dt>Kimler açabilir</dt><dd id="est-open">7-Zip, NanaZip, WinRAR</dd></div>
             </dl>
-            <p class="est-note">Örnek tahmin: 2,4 GB'lık bir oyun projesi (kod, doku, ses), 8 çekirdekli işlemci. Gerçek değerler içeriğe göre değişir.</p>
+            <p class="est-note">Ölçüm: 504 MB program dosyası, Ryzen 9 5900X (24 iş parçacığı), NVMe SSD. Sonuç içeriğe ve işlemciye göre değişir. <a href="https://github.com/MihrimatriX/afu-zip/blob/main/docs/OLCUMLER.md">Bütün ölçümler</a></p>
           </div>
         </div>
       </div>
@@ -632,8 +646,8 @@
               <h3>Araçları kurun</h3>
               <p>
                 Windows 11 (x64 veya ARM64) ve <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 SDK</a>.
-                Arşiv motorunu (7z.dll) <code>tools/fetch-engine.ps1</code> resmî 7-Zip paketinden indirir; kurulu bir
-                <a href="https://www.7-zip.org/">7-Zip</a> ya da <a href="https://github.com/mcmilk/7-Zip-zstd">7-Zip ZS</a> varsa AFU Zip onu da bulur.
+                Arşiv motorlarını (<a href="https://www.7-zip.org/">7-Zip</a> ve <a href="https://github.com/mcmilk/7-Zip-zstd">7-Zip ZS</a>)
+                <code>tools/fetch-engine.ps1</code> resmî paketlerinden indirir; derleme onları uygulamanın içine koyar.
               </p>
             </div>
           </li>
@@ -641,7 +655,8 @@
             <div>
               <h3>Depoyu indirin</h3>
 <pre class="shell">git clone https://github.com/MihrimatriX/afu-zip.git
-cd afu-zip</pre>
+cd afu-zip
+./tools/fetch-engine.ps1</pre>
             </div>
           </li>
           <li>
@@ -668,7 +683,7 @@ dotnet run --project src/AfuZip.Cli -- a yedek.7z Belgeler -m max  <span class="
           <li class="dropped"><span class="phase">2</span><div><h3>Önizleme</h3><p>0.6'da çıkarıldı: AFU Zip yalnızca arşiv programı olsun diye.</p></div></li>
           <li class="done"><span class="phase">3</span><div><h3>Oluşturma ve düzenleme</h3><p>Amaç seçimi, tahmin, AES-256, ciltler; ekle, sil, yeniden adlandır.</p></div></li>
           <li class="done"><span class="phase">4</span><div><h3>Windows entegrasyonu</h3><p>Kurulum programı, seçime göre değişen sağ tık menüsü, Birlikte aç, Explorer'a sürükleme, dışarıda düzenleme, bildirimler.</p></div></li>
-          <li class="next"><span class="phase">5</span><div><h3>Sıkıştırma gücü</h3><p>Dosya türüne göre yöntem: metne PPMd, ham sese Delta, programlara BCJ2; en yüksek oran için "Arşivlik" kipi.</p></div></li>
+          <li class="next"><span class="phase">5</span><div><h3>Sıkıştırma gücü</h3><p>Bütün yöntemler, donanıma göre ayar, "Arşivlik" kipi ve paralel açma hazır. Sırada dosya türüne göre yöntem var: metne PPMd, ham sese Delta.</p></div></li>
           <li><span class="phase">6</span><div><h3>1.0</h3><p>İmzalı sürüm: Windows 11'in yeni sağ tık menüsü ve SmartScreen uyarısız kurulum; sertleştirme ve ilk kararlı sürüm.</p></div></li>
         </ol>
       </div>
@@ -682,8 +697,8 @@ dotnet run --project src/AfuZip.Cli -- a yedek.7z Belgeler -m max  <span class="
         Hata bildirimi ve öneriler için <a href="https://github.com/MihrimatriX/afu-zip/issues">GitHub Issues</a>.
       </p>
       <p>
-        Arşiv motoru 7-Zip'in değiştirilmemiş 7z.dll'idir ve uygulamayla birlikte gelir (GNU LGPL; lisans metni program
-        klasöründeki 7-Zip-License.txt, kaynak kodu <a href="https://www.7-zip.org/">7-zip.org</a>). RAR arşivleri unRAR lisansı gereği yalnızca okunur.
+        Arşiv motorları 7-Zip ve 7-Zip ZS'nin değiştirilmemiş DLL'leridir ve uygulamayla birlikte gelir (GNU LGPL; lisans metinleri
+        program klasöründe, kaynak kodları <a href="https://www.7-zip.org/">7-zip.org</a> ve <a href="https://github.com/mcmilk/7-Zip-zstd">mcmilk/7-Zip-zstd</a>). RAR arşivleri unRAR lisansı gereği yalnızca okunur.
       </p>
     </div>
   </footer>
@@ -695,7 +710,14 @@ dotnet run --project src/AfuZip.Cli -- a yedek.7z Belgeler -m max  <span class="
       row.addEventListener('click', (e) => {
         if (!e.ctrlKey && !e.metaKey) rows.forEach((r) => r.setAttribute('aria-pressed', 'false'));
         row.setAttribute('aria-pressed', String(row.getAttribute('aria-pressed') !== 'true'));
+        showPicked();
       });
+    }
+    const pickedCount = () => rows.filter((r) => r.getAttribute('aria-pressed') === 'true').length;
+    function showPicked() {
+      const picked = pickedCount();
+      document.getElementById('extract-label').textContent = picked === 0 ? 'Tümünü çıkar' : picked === 1 ? 'Seçileni çıkar' : `${picked} öğeyi çıkar`;
+      document.getElementById('picked').textContent = picked ? `${picked} öğe seçili` : `${rows.length} öğe`;
     }
     const toast = document.getElementById('toast');
     function notify(text) {
@@ -704,27 +726,28 @@ dotnet run --project src/AfuZip.Cli -- a yedek.7z Belgeler -m max  <span class="
       void toast.offsetWidth; // animasyonu yeniden başlat
       toast.classList.add('pop');
     }
-    document.getElementById('do-test').addEventListener('click', () => notify('Test bitti: 8 dosya, hata yok'));
+    document.getElementById('do-test').addEventListener('click', () => notify('Arşiv sağlam: 21 dosya denetlendi.'));
     document.getElementById('do-extract').addEventListener('click', () => {
-      const picked = rows.filter((r) => r.getAttribute('aria-pressed') === 'true').length;
-      notify(picked ? `${picked} öğe çıkarıldı → İndirilenler\\proje` : 'Çıkarıldı → İndirilenler\\proje');
+      const chosen = rows.filter((r) => r.getAttribute('aria-pressed') === 'true');
+      const files = (chosen.length ? chosen : rows).reduce((sum, r) => sum + Number(r.dataset.files ?? 1), 0);
+      notify(`${files} dosya çıkarıldı.`);
     });
 
-    // Amaç seçici: 2,4 GB'lık örnek proje için tahminler.
-    const source = 2.4;
+    // Amaç seçici: 504 MB program dosyasıyla yapılan ölçümler (docs/OLCUMLER.md), boyutlar MB.
+    const source = 504;
     const presets = {
-      fast: { fmt: '7z', detail: 'LZMA2, seviye 3', size: 1.21, time: 'yaklaşık 20 sn', open: '7-Zip, NanaZip, WinRAR' },
-      balanced: { fmt: '7z', detail: 'LZMA2, seviye 5, solid', size: 1.12, time: 'yaklaşık 48 sn', open: '7-Zip, NanaZip, WinRAR' },
-      max: { fmt: '7z', detail: 'LZMA2, seviye 9, solid, exe filtresi', size: 1.04, time: 'yaklaşık 2 dk 10 sn', open: '7-Zip, NanaZip, WinRAR' },
-      share: { fmt: 'ZIP', detail: 'Deflate, seviye 6', size: 1.38, time: 'yaklaşık 35 sn', open: 'Her sistem, ek program gerekmez' },
-      dev: { fmt: 'tar.zst', detail: 'Zstandard, seviye 19', size: 1.09, time: 'yaklaşık 1 dk 30 sn', open: 'Linux ve macOS araçları, 7-Zip ZS' },
+      fast: { fmt: '7z', detail: 'Zstandard, seviye 3, solid', size: 170, time: '1,3 sn', open: 'AFU Zip, NanaZip, 7-Zip ZS' },
+      balanced: { fmt: '7z', detail: 'Fast LZMA2, seviye 7, solid', size: 122, time: '12 sn', open: '7-Zip, NanaZip, WinRAR' },
+      max: { fmt: '7z', detail: 'Fast LZMA2, seviye 9, 1 GB\'a kadar sözlük', size: 98, time: '24 sn', open: '7-Zip, NanaZip, WinRAR' },
+      ultra: { fmt: '7z', detail: 'LZMA2, seviye 9, 2 GB\'a kadar sözlük', size: 97, time: '2 dk 41 sn', open: '7-Zip, NanaZip, WinRAR' },
+      share: { fmt: 'ZIP', detail: 'Deflate, seviye 6', size: 182, time: '4,4 sn', open: 'Her sistem, ek program gerekmez' },
+      dev: { fmt: 'tar.zst', detail: 'Zstandard, seviye 19', size: 141, time: '24 sn', open: 'AFU Zip, 7-Zip, Linux ve macOS araçları' },
     };
-    const fmtGb = (n) => n.toFixed(2).replace('.', ',') + ' GB';
     function showPreset(id) {
       const p = presets[id];
       document.getElementById('est-format').innerHTML = `<strong>${p.fmt}</strong> <span>${p.detail}</span>`;
       document.getElementById('est-fill').style.setProperty('--w', `${(p.size / source) * 100}%`);
-      document.getElementById('est-size').textContent = fmtGb(p.size);
+      document.getElementById('est-size').textContent = `${p.size} MB`;
       document.getElementById('est-time').textContent = p.time;
       document.getElementById('est-gain').textContent = `%${Math.round((1 - p.size / source) * 100)} daha küçük`;
       document.getElementById('est-open').textContent = p.open;

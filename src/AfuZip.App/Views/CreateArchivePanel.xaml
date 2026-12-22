@@ -5,115 +5,209 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:AfuZip.App.ViewModels">
 
-    <ScrollViewer MaxHeight="640" Padding="0,0,16,0" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="Root" Spacing="18" Width="680">
+    <!-- Üç soru, sırayla: ne, nereye, hangi amaçla. Teknik ayarların hepsi "Gelişmiş ayarlar"da. -->
+    <Grid RowSpacing="12">
+    <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <ScrollViewer x:Name="Scroller" MaxHeight="640" Padding="0,0,16,0" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="Root" Spacing="16">
 
-            <!-- Kaynaklar -->
-            <StackPanel Spacing="6">
-                <TextBlock Text="Sıkıştırılacaklar" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                <ListView x:Name="SourceList" ItemsSource="{x:Bind ViewModel.Sources}" MaxHeight="120" SelectionMode="Extended"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4">
+            <!-- Ne: liste, kendisi de bırakma alanı -->
+            <Grid x:Name="SourceArea" AllowDrop="True" DragOver="OnSourcesDragOver" Drop="OnSourcesDrop"
+                  Background="{ThemeResource DropFillBrush}" BorderBrush="{ThemeResource DropStrokeBrush}" BorderThickness="1" CornerRadius="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Dosya ya da klasör ekleyin veya buraya sürükleyin" HorizontalAlignment="Center" Margin="16,28,16,20"
+                           TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Visibility="{x:Bind ViewModel.HasNoSources, Mode=OneWay}" />
+                <ListView ItemsSource="{x:Bind ViewModel.Sources}" MaxHeight="126" SelectionMode="None" Padding="4,4,4,0"
+                          AutomationProperties.Name="Sıkıştırılacaklar" Visibility="{x:Bind ViewModel.HasSources, Mode=OneWay}">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                            <Setter Property="MinHeight" Value="34" />
+                            <Setter Property="Padding" Value="10,0,2,0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <TextBlock Text="{x:Bind}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind}" />
+                        <DataTemplate x:DataType="vm:SourceRow">
+                            <Grid ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind FullPath}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" MaxWidth="300" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="15" Foreground="{ThemeResource FolderBrush}" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind Folder}" Style="{StaticResource NoteTextStyle}" TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Width="32" Height="28" Padding="0" Background="Transparent" BorderThickness="0"
+                                        Click="OnRemoveSource" Tag="{x:Bind}" ToolTipService.ToolTip="Listeden çıkar"
+                                        AutomationProperties.Name="{x:Bind RemoveLabel}">
+                                    <FontIcon Glyph="&#xE711;" FontSize="11" />
+                                </Button>
+                            </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="Dosya ekle…" Click="OnAddFiles" />
-                    <Button Content="Klasör ekle…" Click="OnAddFolder" />
-                    <Button Content="Kaldır" Click="OnRemoveSources" />
-                </StackPanel>
-            </StackPanel>
-
-            <!-- Hedef -->
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox Header="Arşiv" Text="{x:Bind ViewModel.TargetPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <Button Grid.Column="1" Content="Gözat…" VerticalAlignment="Bottom" Click="OnBrowseTarget" />
+                <Grid Grid.Row="1" Padding="10,6,14,10">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="AddFilesButton" Content="Dosya ekle" Click="OnAddFiles" />
+                        <Button Content="Klasör ekle" Click="OnAddFolder" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind ViewModel.SourcesSummary, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               FontWeight="SemiBold" />
+                </Grid>
             </Grid>
 
-            <!-- Amaç (preset) -->
-            <StackPanel Spacing="6">
-                <TextBlock Text="Amaç" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                <GridView ItemsSource="{x:Bind ViewModel.Presets}" SelectionMode="Single"
-                          SelectedIndex="{x:Bind ViewModel.SelectedPresetIndex, Mode=TwoWay}">
+            <!-- Nereye -->
+            <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="NameBox" Header="Arşivin adı" Text="{x:Bind ViewModel.TargetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.Extension, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,12,6"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBox Grid.Column="2" Header="Kaydedileceği klasör"
+                         Text="{x:Bind ViewModel.TargetFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Grid.Column="3" Content="Değiştir" VerticalAlignment="Bottom" Click="OnBrowseTarget"
+                        AutomationProperties.Name="Kaydedileceği klasörü değiştir" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind ViewModel.WillOverwrite, Mode=OneWay}">
+                <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                <TextBlock Text="{x:Bind ViewModel.OverwriteText, Mode=OneWay}" VerticalAlignment="Center" />
+                <HyperlinkButton Content="{x:Bind ViewModel.FreeNameText, Mode=OneWay}" Padding="6,2" Click="OnUseFreeName" />
+            </StackPanel>
+            </StackPanel>
+
+            <!-- Hangi amaçla: her kart kendi sonucunu söyler -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="Amaç" Style="{StaticResource LabelTextStyle}" />
+                <GridView ItemsSource="{x:Bind ViewModel.Presets}" SelectionMode="Single" AutomationProperties.Name="Amaç"
+                          SelectedIndex="{x:Bind ViewModel.SelectedPresetIndex, Mode=TwoWay}" Margin="0,0,-8,-8">
+                    <GridView.ItemContainerStyle>
+                        <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                            <Setter Property="Margin" Value="0,0,8,8" />
+                            <Setter Property="CornerRadius" Value="8" />
+                        </Style>
+                    </GridView.ItemContainerStyle>
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="vm:PresetOption">
-                            <StackPanel Width="204" Height="84" Padding="12,8" Spacing="2" Opacity="{x:Bind Opacity}">
-                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="{x:Bind Description}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                           MaxLines="2" />
-                                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                            </StackPanel>
+                            <Grid Width="220" Height="94" Padding="14,8,14,9" CornerRadius="8" Opacity="{x:Bind Opacity}"
+                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                  ToolTipService.ToolTip="{x:Bind Detail}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource LabelTextStyle}" />
+                                <TextBlock Text="{x:Bind Extension}" Style="{StaticResource NoteTextStyle}" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Row="1" Text="{x:Bind Description}" Style="{StaticResource NoteTextStyle}" MaxLines="2" Margin="0,2,0,0" />
+                                <TextBlock Grid.Row="2" Text="{x:Bind Estimate, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" />
+                            </Grid>
                         </DataTemplate>
                     </GridView.ItemTemplate>
                 </GridView>
-                <TextBlock Text="{x:Bind ViewModel.EstimateText, Mode=OneWay}" TextWrapping="Wrap"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="{x:Bind ViewModel.CustomEstimate, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
+                           Visibility="{x:Bind ViewModel.IsCustom, Mode=OneWay}" />
             </StackPanel>
 
-            <!-- Gelişmiş -->
+            <!-- Parola -->
+            <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="32">
+                    <CheckBox Content="Parola ile koru" IsChecked="{x:Bind ViewModel.UsePassword, Mode=TwoWay}"
+                              IsEnabled="{x:Bind ViewModel.CanEncrypt, Mode=OneWay}" />
+                    <CheckBox Content="Bitince arşivi aç" IsChecked="{x:Bind ViewModel.OpenWhenDone, Mode=TwoWay}" />
+                </StackPanel>
+                <StackPanel Spacing="10" Margin="28,0,0,0" Visibility="{x:Bind ViewModel.UsePassword, Mode=OneWay}">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <PasswordBox Header="Parola" Password="{x:Bind ViewModel.Password, Mode=TwoWay}" />
+                        <PasswordBox Grid.Column="1" Header="Parola (tekrar)" Password="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}" />
+                    </Grid>
+                    <CheckBox Content="Dosya adlarını da gizle" IsChecked="{x:Bind ViewModel.EncryptHeaders, Mode=TwoWay}"
+                              Visibility="{x:Bind ViewModel.CanEncryptHeaders, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource NoteTextStyle}"
+                               Text="AES-256 ile şifrelenir. Parolayı unutursanız arşiv açılamaz; AFU Zip onu hiçbir yere kaydetmez." />
+                </StackPanel>
+            </StackPanel>
+
             <Expander Header="Gelişmiş ayarlar" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <Grid ColumnSpacing="16" RowSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <StackPanel Spacing="14">
+                    <Grid ColumnSpacing="16" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                    <ComboBox Header="Biçim" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Formats}"
-                              SelectedIndex="{x:Bind ViewModel.SelectedFormatIndex, Mode=TwoWay}" />
-                    <ComboBox Grid.Column="1" Header="Yöntem" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Methods}"
-                              SelectedIndex="{x:Bind ViewModel.MethodIndex, Mode=TwoWay}" />
+                        <ComboBox Header="Biçim" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Formats}"
+                                  SelectedIndex="{x:Bind ViewModel.SelectedFormatIndex, Mode=TwoWay}" />
+                        <ComboBox Grid.Column="1" Header="Yöntem" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Methods}"
+                                  SelectedIndex="{x:Bind ViewModel.MethodIndex, Mode=TwoWay}" />
 
-                    <Slider Grid.Row="1" Header="Seviye" Minimum="0" Maximum="{x:Bind ViewModel.MaxLevel, Mode=OneWay}"
-                            StepFrequency="1" TickFrequency="1" SnapsTo="Ticks" TickPlacement="BottomRight"
-                            Value="{x:Bind ViewModel.Level, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasLevels, Mode=OneWay}" />
-                    <ToggleSwitch Grid.Row="1" Grid.Column="1" Header="Solid (çok küçük dosyada daha iyi oran)"
-                                  IsOn="{x:Bind ViewModel.Solid, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanSolid, Mode=OneWay}" />
+                        <Slider Grid.Row="1" Header="{x:Bind ViewModel.LevelHeader, Mode=OneWay}" Minimum="{x:Bind ViewModel.MinLevel, Mode=OneWay}" Maximum="{x:Bind ViewModel.MaxLevel, Mode=OneWay}"
+                                StepFrequency="1" TickFrequency="1" SnapsTo="Ticks" TickPlacement="BottomRight"
+                                Value="{x:Bind ViewModel.Level, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasLevels, Mode=OneWay}" />
+                        <ToggleSwitch Grid.Row="1" Grid.Column="1" Header="Dosyaları tek blokta sıkıştır (solid)"
+                                      ToolTipService.ToolTip="Arşiv küçülür; içinden tek bir dosya çıkarmak yavaşlar."
+                                      IsOn="{x:Bind ViewModel.SolidOn, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanSolid, Mode=OneWay}" />
 
-                    <NumberBox Grid.Row="2" Header="İş parçacığı" PlaceholderText="Otomatik" Minimum="1" Maximum="128"
-                               SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Threads, Mode=TwoWay}" />
-                    <ComboBox Grid.Row="2" Grid.Column="1" Header="Ciltlere böl" HorizontalAlignment="Stretch"
-                              ItemsSource="{x:Bind ViewModel.VolumeChoices}" SelectedIndex="{x:Bind ViewModel.VolumeIndex, Mode=TwoWay}" />
+                        <ComboBox Grid.Row="2" Header="{x:Bind ViewModel.DictionaryHeader, Mode=OneWay}" HorizontalAlignment="Stretch"
+                                  ItemsSource="{x:Bind ViewModel.Dictionaries}" SelectedIndex="{x:Bind ViewModel.DictionaryIndex, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.HasDictionary, Mode=OneWay}"
+                                  ToolTipService.ToolTip="Birbirinden uzak tekrarlar da bulunur; büyük sözlük sıkıştırırken ve açarken bellek ister. Veriden ya da boş bellekten büyüğü ayrılmaz." />
+                        <NumberBox Grid.Row="2" Grid.Column="1" Header="{x:Bind ViewModel.WordSizeHeader, Mode=OneWay}" PlaceholderText="Otomatik"
+                                   Minimum="{x:Bind ViewModel.MinWordSize, Mode=OneWay}" Maximum="{x:Bind ViewModel.MaxWordSize, Mode=OneWay}"
+                                   SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.WordSize, Mode=TwoWay}"
+                                   IsEnabled="{x:Bind ViewModel.HasWordSize, Mode=OneWay}"
+                                   ToolTipService.ToolTip="Büyük değer biraz daha iyi oran, daha yavaş sıkıştırma demektir." />
 
-                    <NumberBox Grid.Row="3" Grid.Column="1" Header="Cilt boyutu (MB)" Minimum="1" SpinButtonPlacementMode="Compact"
-                               Value="{x:Bind ViewModel.CustomVolumeMb, Mode=TwoWay}"
-                               Visibility="{x:Bind ViewModel.IsCustomVolume, Mode=OneWay}" />
-                </Grid>
-            </Expander>
+                        <NumberBox Grid.Row="3" Header="İş parçacığı" PlaceholderText="Otomatik" Minimum="1" Maximum="128"
+                                   SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Threads, Mode=TwoWay}" />
+                        <NumberBox Grid.Row="3" Grid.Column="1" Header="Bellek sınırı (GB)" PlaceholderText="Otomatik (boş belleğe göre)" Minimum="0.25"
+                                   Maximum="1024" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.MemoryLimitGb, Mode=TwoWay}" />
 
-            <!-- Şifreleme -->
-            <Expander Header="Parola ile şifrele (AES-256)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                      IsEnabled="{x:Bind ViewModel.CanEncrypt, Mode=OneWay}">
-                <StackPanel Spacing="10">
-                    <PasswordBox Header="Parola" Password="{x:Bind ViewModel.Password, Mode=TwoWay}" />
-                    <PasswordBox Header="Parola (tekrar)" Password="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}" />
-                    <CheckBox Content="Dosya adlarını da şifrele (parolasız liste bile görülemez)"
-                              IsChecked="{x:Bind ViewModel.EncryptHeaders, Mode=TwoWay}"
-                              IsEnabled="{x:Bind ViewModel.CanEncryptHeaders, Mode=OneWay}" />
-                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="Parola unutulursa arşiv açılamaz; AFU Zip parolayı hiçbir yere kaydetmez." />
+                        <ComboBox Grid.Row="4" Header="Parçalara böl" HorizontalAlignment="Stretch"
+                                  ItemsSource="{x:Bind ViewModel.VolumeChoices}" SelectedIndex="{x:Bind ViewModel.VolumeIndex, Mode=TwoWay}" />
+
+                        <NumberBox Grid.Row="4" Grid.Column="1" Header="Parça boyutu (MB)" Minimum="1" SpinButtonPlacementMode="Compact"
+                                   Value="{x:Bind ViewModel.CustomVolumeMb, Mode=TwoWay}"
+                                   Visibility="{x:Bind ViewModel.IsCustomVolume, Mode=OneWay}" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.TuningText, Mode=OneWay}" Style="{StaticResource NoteTextStyle}" />
                 </StackPanel>
             </Expander>
 
-            <CheckBox Content="Bitince arşivi aç" IsChecked="{x:Bind ViewModel.OpenWhenDone, Mode=TwoWay}" />
-
-            <InfoBar IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}" IsClosable="False" Severity="Informational"
-                     Message="{x:Bind ViewModel.Notice, Mode=OneWay}" />
-            <InfoBar IsOpen="{x:Bind ViewModel.HasValidationMessage, Mode=OneWay}" IsClosable="False" Severity="Warning"
-                     Message="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>
+
+    <!-- Kaydırılan alanın dışında: "Oluştur" kapalıysa nedeni her zaman görünür. -->
+    <StackPanel Grid.Row="1" Spacing="8">
+        <InfoBar IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasNotice, Mode=OneWay}" IsClosable="False"
+                 Severity="Informational" Message="{x:Bind ViewModel.Notice, Mode=OneWay}" />
+        <InfoBar IsOpen="{x:Bind ViewModel.HasValidationMessage, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasValidationMessage, Mode=OneWay}"
+                 IsClosable="False" Severity="Warning" Message="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}" />
+    </StackPanel>
+    </Grid>
 </UserControl>

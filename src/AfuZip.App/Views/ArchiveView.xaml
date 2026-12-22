@@ -46,31 +46,46 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Tek satır: Çıkar Ekle Sil Test │ konum │ 🔍 ⋯ -->
-        <Grid Padding="4,0,4,0" Height="44" ColumnSpacing="4">
+        <!-- Tek satır: [Tümünü çıkar ▾] Ekle Sil Test │ konum │ 🔍 ⋯ -->
+        <Grid Padding="10,0,4,0" Height="52" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <CommandBar Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="False"
-                        OverflowButtonVisibility="Collapsed" VerticalAlignment="Center">
-                <AppBarButton Icon="Download" Label="Çıkar" ToolTipService.ToolTip="Çıkar"
-                              IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}">
-                    <AppBarButton.Flyout>
+            <!-- Asıl eylem tek tıkla: seçim varsa seçilenleri, yoksa hepsini arşivin yanına çıkarır -->
+            <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center" Margin="0,0,6,0">
+                <Button Style="{StaticResource AccentButtonStyle}" CornerRadius="4,0,0,4" Padding="12,6,12,7" Click="OnExtract"
+                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Arşivin bulunduğu klasöre çıkarır (Ctrl+E)"
+                        AutomationProperties.Name="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE896;" FontSize="14" />
+                        <TextBlock Text="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource AccentButtonStyle}" CornerRadius="0,4,4,0" Padding="7,0" VerticalAlignment="Stretch"
+                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Nereye çıkarılacağını seçin"
+                        AutomationProperties.Name="Çıkarma seçenekleri">
+                    <FontIcon Glyph="&#xE70D;" FontSize="10" />
+                    <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                            <MenuFlyoutItem Text="Buraya çıkar" Click="OnExtractHere" KeyboardAcceleratorTextOverride="Ctrl+E" />
-                            <MenuFlyoutItem Text="Klasöre çıkar…" Click="OnExtractAllTo" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="Seçilenleri buraya çıkar" Click="OnExtractSelectionHere"
-                                            IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
-                            <MenuFlyoutItem Text="Seçilenleri klasöre çıkar…" Click="OnExtractSelectionTo"
-                                            IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+                            <MenuFlyoutItem Text="Buraya çıkar" Click="OnExtract" KeyboardAcceleratorTextOverride="Ctrl+E" />
+                            <MenuFlyoutItem Text="Başka klasöre çıkar…" Click="OnExtractTo" />
+                            <MenuFlyoutSeparator Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+                            <MenuFlyoutItem Text="Tümünü buraya çıkar" Click="OnExtractAllHere"
+                                            Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+                            <MenuFlyoutItem Text="Tümünü başka klasöre çıkar…" Click="OnExtractAllTo"
+                                            Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
                         </MenuFlyout>
-                    </AppBarButton.Flyout>
-                </AppBarButton>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+
+            <CommandBar Grid.Column="1" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="False"
+                        OverflowButtonVisibility="Collapsed" VerticalAlignment="Center">
                 <AppBarButton Icon="Add" Label="Ekle" ToolTipService.ToolTip="Ekle (listeye sürükleyerek de olur)"
                               IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
                     <AppBarButton.Flyout>
@@ -82,25 +97,25 @@
                 </AppBarButton>
                 <AppBarButton Icon="Delete" Label="Sil" Click="OnDelete" ToolTipService.ToolTip="Sil (Del)"
                               IsEnabled="{x:Bind ViewModel.CanDelete, Mode=OneWay}" />
-                <AppBarButton Label="Test et" Click="OnTest" ToolTipService.ToolTip="Test et"
+                <AppBarButton Label="Test et" Click="OnTest" ToolTipService.ToolTip="Dosyaların bozulmadığını denetler; diske yazmaz"
                               IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE73E;" /></AppBarButton.Icon>
                 </AppBarButton>
             </CommandBar>
 
             <!-- Konum: arşiv › iç arşiv › klasör (kutusuz) -->
-            <BreadcrumbBar Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center"
+            <BreadcrumbBar Grid.Column="2" Margin="12,0,8,0" VerticalAlignment="Center"
                            ItemsSource="{x:Bind ViewModel.Breadcrumb}" ItemClicked="OnBreadcrumbClicked" />
 
             <!-- Arama: simge; tıklanınca (ya da Ctrl+F) kutuya dönüşür, boş bırakılınca kapanır -->
-            <Grid Grid.Column="2" VerticalAlignment="Center">
+            <Grid Grid.Column="3" VerticalAlignment="Center">
                 <AutoSuggestBox x:Name="SearchBox" Width="220" QueryIcon="Find" Visibility="Collapsed"
                                 PlaceholderText="Arşivde ara" AutomationProperties.Name="Arşivde ara"
                                 Text="{x:Bind ViewModel.SearchText, Mode=OneWay}" TextChanged="OnSearchTextChanged"
                                 LostFocus="OnSearchLostFocus" KeyDown="OnSearchKeyDown" />
             </Grid>
 
-            <CommandBar Grid.Column="3" Background="Transparent" DefaultLabelPosition="Collapsed" IsDynamicOverflowEnabled="False"
+            <CommandBar Grid.Column="4" Background="Transparent" DefaultLabelPosition="Collapsed" IsDynamicOverflowEnabled="False"
                         OverflowButtonVisibility="Collapsed" VerticalAlignment="Center">
                 <AppBarButton x:Name="SearchButton" Icon="Find" Label="Ara" Width="44" Click="OnSearchButtonClick"
                               ToolTipService.ToolTip="Ara (Ctrl+F)" />
@@ -132,8 +147,10 @@
         <!-- Kalıcı uyarılar: sorunlu arşiv, dışarıda değiştirilen dosya -->
         <StackPanel Grid.Row="1">
             <InfoBar Margin="8,0,8,6" Severity="Warning" IsClosable="True" Title="Arşivde sorun var"
+                     Visibility="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
                      IsOpen="{x:Bind ViewModel.HasWarning, Mode=OneWay}" Message="{x:Bind ViewModel.Warning, Mode=OneWay}" />
             <InfoBar Margin="8,0,8,6" Severity="Informational" IsClosable="True"
+                     Visibility="{x:Bind ViewModel.HasPendingEdits, Mode=OneWay}"
                      IsOpen="{x:Bind ViewModel.HasPendingEdits, Mode=OneWay}"
                      Title="Dosya dışarıda değiştirildi"
                      Message="{x:Bind ViewModel.PendingEditsMessage, Mode=OneWay}"
@@ -160,7 +177,7 @@
                     <DataTemplate x:DataType="vm:FolderNodeViewModel">
                         <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE8B7;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <FontIcon Glyph="&#xE8B7;" FontSize="14" Foreground="{ThemeResource FolderBrush}" />
                                 <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </TreeViewItem>
@@ -224,10 +241,12 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                     <Grid Width="16">
-                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="15" Foreground="{ThemeResource FolderBrush}"
                                                   Visibility="{x:Bind IsFolder}" />
+                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="15" Foreground="{ThemeResource BrassBrush}"
+                                                  Visibility="{x:Bind IsArchive}" />
                                         <FontIcon Glyph="{x:Bind Glyph}" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                  Visibility="{x:Bind IsFile}" />
+                                                  Visibility="{x:Bind IsPlainFile}" />
                                     </Grid>
                                     <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -249,7 +268,7 @@
         </Grid>
 
         <!-- Durum çubuğu: solda arşiv özeti, sağda seçim / arama sonucu -->
-        <Grid Grid.Row="3" Padding="16,0" Height="28" ColumnSpacing="16"
+        <Grid Grid.Row="3" Padding="16,0" Height="30" ColumnSpacing="16"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
