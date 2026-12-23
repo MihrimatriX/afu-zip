@@ -24,7 +24,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Başlık çubuğu = sekme şeridi; sağda ayarlar. Boş kısım pencereyi sürükler. -->
+        <!-- Başlık çubuğu = sekme şeridi; sağda ayarlar. Sekmeler ve düğmeler dışında her yeri pencereyi sürükler
+             (MainWindow.xaml.cs, UpdateTitleRegions). -->
         <Grid x:Name="TitleArea" ColumnSpacing="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -41,10 +42,11 @@
                      TabCloseRequested="OnTabCloseRequested"
                      SelectionChanged="OnTabSelectionChanged">
                 <TabView.TabStripFooter>
-                    <Grid x:Name="DragRegion" Background="Transparent" MinWidth="80" />
+                    <!-- Sekmeler çoğalsa da sürükleyecek yer kalsın -->
+                    <Grid x:Name="AfterTabs" MinWidth="80" />
                 </TabView.TabStripFooter>
             </TabView>
-            <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Margin="0,0,4,0" Click="OnSettingsClick"
+            <Button x:Name="SettingsButton" Grid.Column="2" Style="{StaticResource IconButtonStyle}" Margin="0,0,4,0" Click="OnSettingsClick"
                     ToolTipService.ToolTip="Ayarlar (Ctrl+,)" AutomationProperties.Name="Ayarlar">
                 <FontIcon Glyph="&#xE713;" FontSize="16" />
             </Button>

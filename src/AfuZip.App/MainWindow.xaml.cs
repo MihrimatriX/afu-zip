@@ -3,6 +3,7 @@ using AfuZip.App.Services;
 using AfuZip.App.ViewModels;
 using AfuZip.App.Views;
 using AfuZip.Core;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -25,6 +26,7 @@ public sealed partial class MainWindow : Window
 
     private readonly Dictionary<object, FrameworkElement> _views = [];
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _toastTimer;
+    private readonly WindowPlacement _placement;
     private bool _syncingSelection;
 
     public MainWindow(MainViewModel viewModel)
@@ -33,12 +35,12 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(DragRegion);
+        SetTitleBar(TitleArea);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppIcon.Apply(AppWindow);
         if (AppIcon.SmallPngPath is { } png)
             TitleIcon.Source = new BitmapImage(new Uri(png));
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
+        _placement = new WindowPlacement(this);
         ShellSuggestion.IsOpen = !ShellIntegration.IsRegistered && !SettingsStore.Current.HideShellSuggestion;
         EngineWarning.IsOpen = !ViewModel.Engine.IsAvailable;
         Root.KeyboardAccelerators.Add(Accelerator(VirtualKeyModifiers.Control, (VirtualKey)188, OpenSettings)); // Ctrl+,
@@ -48,9 +50,13 @@ public sealed partial class MainWindow : Window
         Root.Loaded += (_, _) =>
         {
             FollowWindow();
+            Root.XamlRoot.Changed += (_, _) => FollowWindow(); // ölçeği farklı bir ekrana taşındı
             OpenButton.Focus(FocusState.Pointer); // klavyeye dokunulmadan odak çerçevesi çıkmasın
         };
         Root.SizeChanged += (_, _) => FollowWindow();
+        TitleArea.SizeChanged += (_, _) => UpdateTitleRegions();
+        Tabs.SizeChanged += (_, _) => UpdateTitleRegions();
+        AfterTabs.SizeChanged += (_, _) => UpdateTitleRegions(); // sekme açıldı, kapandı ya da adı değişti
 
         _toastTimer = DispatcherQueue.CreateTimer();
         _toastTimer.IsRepeating = false;
@@ -79,6 +85,9 @@ public sealed partial class MainWindow : Window
     public MainViewModel ViewModel { get; }
 
     public nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
+
+    /// <summary>İlk gösterim: son kapatıldığı yerde ve boyda.</summary>
+    public void Open() => _placement.Show();
 
     public void BringToFront()
     {
@@ -125,6 +134,31 @@ public sealed partial class MainWindow : Window
         var scale = Root.XamlRoot?.RasterizationScale ?? 1;
         FileIcons.Scale = scale;
         TitleArea.Padding = new Thickness(0, 0, AppWindow.TitleBar.RightInset / scale, 0);
+        _placement.ApplyMinimum();
+        UpdateTitleRegions();
+    }
+
+    /// <summary>
+    /// Başlık çubuğunun tamamı pencereyi sürükler, çift tıklayınca büyütür; yalnızca sekmeler, "+" ve ayarlar düğmesi
+    /// tıklanır. Bu alanlar Windows'a dikdörtgen olarak bildirilir, düzen her değiştiğinde yenilenir.
+    /// </summary>
+    private void UpdateTitleRegions()
+    {
+        if (Root.XamlRoot is not { } xamlRoot)
+            return;
+        var clickable = new List<Windows.Graphics.RectInt32> { Area(SettingsButton, SettingsButton.ActualWidth) };
+        if (Tabs.TabItems.Count > 0)
+            clickable.Add(Area(Tabs, AfterTabs.TransformToVisual(Tabs).TransformPoint(default).X));
+        InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+            .SetRegionRects(NonClientRegionKind.Passthrough, [.. clickable]);
+
+        Windows.Graphics.RectInt32 Area(FrameworkElement element, double width)
+        {
+            var scale = xamlRoot.RasterizationScale;
+            var origin = element.TransformToVisual(null).TransformPoint(default);
+            return new((int)Math.Round(origin.X * scale), (int)Math.Round(origin.Y * scale),
+                (int)Math.Round(Math.Max(0, width) * scale), (int)Math.Round(element.ActualHeight * scale));
+        }
     }
 
     // --- Sekmeler ve görünümler ------------------------------------------------------------------

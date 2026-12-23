@@ -39,6 +39,9 @@ public sealed class AppSettings
     /// <summary>Kullanıcının sürükleyerek değiştirdiği sütun genişlikleri (sütun adı → DIP).</summary>
     public Dictionary<string, double> ColumnWidths { get; set; } = [];
 
+    /// <summary>Ana pencerenin son yeri ve boyu; hiç kapatılmadıysa boş.</summary>
+    public WindowBounds? Window { get; set; }
+
     /// <summary>Başlangıç ekranındaki "Sağ tık menüsüne ekleyin" önerisi kapatıldı.</summary>
     public bool HideShellSuggestion { get; set; }
 }

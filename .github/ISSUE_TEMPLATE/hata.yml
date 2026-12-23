@@ -18,7 +18,7 @@ body:
     id: surum
     attributes:
       label: AFU Zip sürümü
-      placeholder: "0.8.0 (Ayarlar → Hakkında)"
+      placeholder: "0.8.1 (Ayarlar → Hakkında)"
     validations:
       required: true
   - type: dropdown

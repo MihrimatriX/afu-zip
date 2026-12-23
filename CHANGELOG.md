@@ -2,6 +2,18 @@
 
 Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/).
 
+## [0.8.1] - 2026-12-23
+
+### Düzeltildi
+- Pencere başlık çubuğundan sürüklenemiyor, çift tıklayınca büyümüyordu. Artık sekmeler ve düğmeler dışında başlık
+  çubuğunun her yeri pencereyi sürükler.
+- Pencere her açılışta aynı boyda geliyordu; artık son kapatıldığı yerde ve boyda, büyütülmüşse büyütülmüş açılır.
+- Pencere kullanılamayacak kadar küçültülebiliyordu.
+
+### Eklendi
+- `tools/window-check.ps1`: pencereyi gerçek fareyle sürükleyip boyutlandırarak dener; `package` iş akışı her pakette
+  çalıştırır.
+
 ## [0.8.0] - 2026-12-23
 
 ### Eklendi
@@ -118,6 +130,7 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
 
 İlk yayın: okuma, çıkarma, oluşturma ve düzenleme (Faz 0, 1, 3).
 
+[0.8.1]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.8.1
 [0.8.0]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.8.0
 [0.7.1]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.7.0
