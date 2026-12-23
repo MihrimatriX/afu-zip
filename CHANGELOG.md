@@ -7,26 +7,33 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
 ### Eklendi
 - İkinci arşiv motoru da pakette: 7-Zip ZS 26.05 (`7z-zs.dll`). Zstandard, Fast LZMA2, Brotli, LZ4, LZ5, Lizard ve tar.zst
   için artık hiçbir şey kurmak gerekmez.
-- "Arşivlik" amacı: LZMA2 9, 2 GB'a kadar sözlük.
+- "Arşivlik" seçeneği: LZMA2 9, 2 GB'a kadar sözlük.
 - Oluşturma penceresinde ve komut satırında bütün yöntemler, sözlük, kelime boyu ve bellek sınırı (`--method`,
   `--dictionary`, `--word`, `--solid`, `--memory`); işin kullanacağı iş parçacığı, sözlük ve bellek önceden gösterilir.
 - Sağ tık menüsünde "7z olarak sıkıştır (maksimum)".
 - SSD'de zip ve çok bloklu 7z paralel açılır ve test edilir.
 - Presetlerin dayandığı ölçümler: `docs/OLCUMLER.md`.
-- Yeni kimlik: logo, uygulama ve arşiv dosyası simgeleri, marka renkleri ve yazı tipi. İlerleme çubuğu bir fermuar:
-  sıkıştırırken kapanır, çıkarırken açılır. Kurallar: `docs/KIMLIK.md`.
-- "Arşiv oluştur"da her amaç kartı kendi tahmini boyutunu ve süresini gösterir.
+- Süren iş hangi dosyada olduğunu gösterir: dosyanın simgesi, adı ve klasörü, kaçıncı dosya olduğu, hız ve kalan süre.
+  Sıkıştırma, çıkarma, test ve düzenlemede, iki motorda da.
+- Arşivin içi Windows Gezgini gibi gezilir: geri, ileri, üst klasör, adres çubuğu, farenin yan düğmeleri, harf yazarak bulma.
+  Geri dönünce içinden çıkılan klasör seçili kalır.
+- Klasör ağacında kılavuz çizgileri; ağaç her zaman açık klasörü gösterir.
+- "Tür" sütunu ve Windows'un dosya simgeleri. Sütunlar aralarındaki çizgiden genişletilir, başlığa sağ tıklayınca seçilir.
+- Yeni logo, uygulama ve arşiv dosyası simgeleri. Kurallar: `docs/KIMLIK.md`.
+- "Arşiv oluştur"da her sıkıştırma seçeneği tahmini boyutunu ve süresini gösterir.
 - Biten işin bildiriminde "Klasörü aç" ya da "Dosyayı göster" düğmesi.
 - Her kod gönderiminde otomatik paket (`package` iş akışı): testler geçerse x64 ve ARM64 kurulum programı ve taşınabilir
   zip. x64 kurulum programı yüklenmeden önce kurulup denenir. Yayınlanan sürüm de aynı yoldan geçer; aynı paket
   bilgisayarda `tools/package.ps1` ile yapılır.
 
 ### Değişti
-- Başlangıç ekranı: tek bırakma alanı, "Arşiv aç", "Arşiv oluştur" ve son açılanlar. **+** düğmesi bu ekrana döner.
+- Arayüz sadeleşti ve Windows'un kendi görünümüne geçti: renkler, yazı, simgeler ve ilerleme çubuğu sistemindir.
+- Başlangıç ekranı: "Arşiv aç", "Arşiv oluştur" ve son açılanlar. Dosyalar pencerenin her yerine bırakılabilir; **+** düğmesi bu
+  ekrana döner.
+- Kısa süren işler pencere açmaz; sonucu bir bildirim söyler.
 - Çıkarma tek tıkta: düğme seçime göre "Tümünü çıkar", "Seçileni çıkar" ya da "3 öğeyi çıkar" der.
-- "Arşiv oluştur" ad, klasör ve amaç sorar; geri kalanı "Gelişmiş ayarlar"dadır. Aynı adda arşiv varsa adın altında uyarır
+- "Arşiv oluştur" ad, konum ve sıkıştırma sorar; geri kalanı "Gelişmiş ayarlar"dadır. Aynı adda arşiv varsa adın altında uyarır
   ve boş bir ad önerir.
-- Vurgu rengi artık Windows'unki değil AFU Zip'inki. Yüksek karşıtlık temasında renkler Windows'undur.
 - Bütün iletiler sadeleşti ("312 dosya çıkarıldı."); teknik ayrıntılar "Arşiv bilgisi"ne taşındı.
 - Dengeli ve Maksimum, bütün çekirdekleri kullanan Fast LZMA2'ye geçti (arşivleri resmî 7-Zip de açar). Maksimum 1 GB'a
   kadar sözlük kullanır.
@@ -36,6 +43,7 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
   sırası: ortam değişkeni, uygulama klasörü, kurulu program.
 
 ### Düzeltildi
+- İş sürerken %100 yazabiliyordu; artık yalnızca bitince yazar.
 - Parola yanlış yazılınca iş başarısız sayılıyordu; artık yeniden sorulur. "Vazgeç" de hata olarak gösterilmez.
 - Sağ tıkla parolalı arşiv çıkarılırken parola penceresi açılmayabiliyordu.
 - Başarısız ya da iptal edilen çıkarma arkada boş klasör bırakıyordu.
@@ -43,7 +51,6 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
 - Uygulama teması Windows'unkinden farklıyken pencereler ve kapatma düğmesi yanlış renkte kalıyordu.
 - zip + Zstandard her dosyaya bütün iş parçacıklarını verip onlarca GB bellek kullanabiliyordu.
 - LZMA2 5 ve tar.xz birkaç yüz MB'lık işlerde çekirdeklerin çoğunu boş bırakıyordu.
-- Ekran okuyucu, amaç kartlarının adını okur.
 
 ## [0.7.1] - 2026-12-06
 

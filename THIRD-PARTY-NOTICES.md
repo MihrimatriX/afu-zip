@@ -17,7 +17,7 @@ AFU Zip'in kendi kodu [MIT lisansı](LICENSE) ile dağıtılır. Aşağıdaki bi
 
 | Bileşen | Lisans | Not |
 | --- | --- | --- |
-| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (`Assets/Fonts/BricolageGrotesque.ttf`) | SIL Open Font License 1.1 | Başlıklarda kullanılır; [google/fonts](https://github.com/google/fonts/tree/main/ofl/bricolagegrotesque) deposundan değiştirilmeden alındı. Lisans metni yanında `BricolageGrotesque-OFL.txt` olarak gelir. |
+| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (`tools/fonts/BricolageGrotesque.ttf`) | SIL Open Font License 1.1 | Yalnızca depodadır: `docs/assets/og.png` çizilirken kullanılır, uygulamaya ve paketlere girmez. [google/fonts](https://github.com/google/fonts/tree/main/ofl/bricolagegrotesque) deposundan değiştirilmeden alındı. Lisans metni yanındaki `BricolageGrotesque-OFL.txt` dosyasında. |
 
 ### .NET paketleri
 

@@ -7,50 +7,41 @@ bitmiş sayılır.
 
 ## İlkeler
 
-1. **En sık yapılan iş tek tıktır.** Arşiv açıkken büyük mavi düğme çıkarır; klasör sormaz, dosyaları ortalığa saçmaz.
+1. **En sık yapılan iş tek tıktır.** Arşiv açıkken dolgulu düğme çıkarır; klasör sormaz, dosyaları ortalığa saçmaz.
 2. **Yöntem değil sonuç gösterilir.** Kullanıcı "LZMA2 9" değil "≈ 138 MB · 22 sn" görür. Yöntem, sözlük ve iş
    parçacığı "Gelişmiş ayarlar"da ve "Arşiv bilgisi"ndedir.
-3. **Her iş nerede bittiğini söyler.** Sonuç bir cümle ve bir düğmedir: "312 dosya çıkarıldı." → "Klasörü aç".
-4. **Geri alınamayan iş önceden söylenir**, kararın verildiği yerde: üzerine yazma uyarısı dosya adının hemen altındadır.
-5. **Kapalı düğme nedenini söyler.** "Oluştur" basılamıyorsa nedeni aynı ekranda, kaydırmadan görünür.
-6. **Vazgeçmek hata değildir.** Parola sorusunda "Vazgeç" kırmızı kutu açmaz. Yanlış parola işi bitirmez, yeniden sorulur.
+3. **Süren iş ne yaptığını gösterir:** hangi dosyada, kaçıncı dosyada, ne kadar kaldı. "Lütfen bekleyin" yazılmaz.
+4. **Her iş nerede bittiğini söyler.** Sonuç bir cümle ve bir düğmedir: "312 dosya çıkarıldı." → "Klasörü aç".
+5. **Geri alınamayan iş önceden söylenir**, kararın verildiği yerde: üzerine yazma uyarısı dosya adının hemen altındadır.
+6. **Kapalı düğme nedenini söyler.** "Oluştur" basılamıyorsa nedeni aynı ekranda, kaydırmadan görünür.
+7. **Vazgeçmek hata değildir.** Parola sorusunda "Vazgeç" kırmızı kutu açmaz. Yanlış parola işi bitirmez, yeniden sorulur.
 
-## Fermuar
+## Uygulama Windows gibidir
 
-Uygulamanın tek süsü ve ilerleme çubuğudur. Simgede açılmış fermuar bir "A" çizer.
+AFU Zip'i açan kişi yeni bir arayüz öğrenmez: arşiv, Windows Gezgini'ndeki bir klasör gibi görünür ve gezilir.
 
-| Durum | Görünüş |
-| --- | --- |
-| Sıkıştırma, düzenleme | Sürgü ilerledikçe dişler kapanır |
-| Çıkarma | Sürgü ilerledikçe dişler açılır |
-| Test | Kapalı fermuarın üstünden sürgü geçer |
-| Duraklatıldı, sırada, iptal | Soluk |
-| Hata | Sürgü durduğu yerde kalır, dişler kırmızı |
+- **Düzen:** gezinme (geri, ileri, yukarı, adres, arama) · komutlar · klasör ağacı ve liste · durum çubuğu.
+- **Renk:** yalnızca WinUI tema kaynakları. Vurgu rengi kullanıcının Windows'ta seçtiğidir. Sayfalarda onaltılık renk kodu
+  yazılmaz; böylece açık, koyu ve yüksek karşıtlık temaları kendiliğinden doğru çalışır.
+- **Yazı:** Windows'un yazısı (Segoe UI Variable) ve WinUI'nin hazır biçimleri. 12 boyutundaki soluk yazı nottur; asıl bilgi
+  not olarak yazılmaz.
+- **Simge:** dosya ve klasör simgeleri, tür adları Windows'tan gelir; komutlar Segoe Fluent Icons kullanır.
+- **Çizgi:** ağaçta her üst klasörün okunun altından bir kılavuz çizgisi iner, satırlar arasında kopmaz. Sütun başlıklarının
+  arasındaki çizgi görünür ve sürüklenir. Başka süs çizgisi yoktur.
+- **İlerleme:** WinUI'nin çubuğu. Altında o anki dosya (simgesi, adı, soluk klasörü), onun altında tek satır:
+  "%42 · 45 / 312 dosya · 85 MB/sn · 12 sn kaldı". Yarım saniyede biten iş için pencere açılmaz.
+- Bir ekranda tek ana (dolgulu) düğme bulunur. Silme gibi yıkıcı işlerde ana düğme "Vazgeç"tir.
 
-- Yalnızca gerçek ilerleme ve başlangıç ekranı için kullanılır; ayraç ya da süs olarak kullanılmaz.
-- Yanında her zaman yüzde yazar. Bilgi yalnızca renkle ya da biçimle verilmez.
-- Windows'ta animasyonlar kapalıysa sürgü kaymaz, atlar.
-- Uygulamada `Controls/ZipperBar`, simgelerde `tools/brand-assets.ps1` çizer.
+## Logo, simgeler ve site
 
-## Renk
+Kimliğin rengi ve yazısı buradadır, uygulamanın içinde değil. Simgede açılmış bir fermuar "A" çizer.
 
-| Ad | Açık | Koyu | Anlamı |
-| --- | --- | --- | --- |
-| Kobalt | `#2457E6` | `#3F6CF2` | Basılabilen şey: ana düğme, seçim, bağlantı, sürgü |
-| Pirinç | `#C8922A` | `#E2AE4A` | Arşivin kendisi ve tamamlanan ilerleme |
-| Zemin | `#F6F8FC` / `#FFFFFF` | `#1B2531` / `#141C26` | Komut satırı / içerik |
+| Ad | Renk | Kullanım |
+| --- | --- | --- |
+| Kobalt | `#2457E6` | Simgenin zemini, sitedeki düğme ve bağlantılar |
+| Pirinç | `#C8922A` | Fermuar ve arşiv dosyası simgesi. Tek başına bilgi taşımaz: açık zeminde karşıtlığı 2,6'dır |
 
-- Bir ekranda tek ana (kobalt dolgulu) düğme bulunur. Silme gibi yıkıcı işlerde ana düğme "Vazgeç"tir.
-- Pirinç düğmelerde kullanılmaz ve tek başına bilgi taşımaz: açık zeminde karşıtlığı 2,6'dır.
-- Beyaz metnin karşıtlığı kobaltta 5,9 (açık) ve 4,5 (koyu). Yeni bir metin rengi en az 4,5 olmalı.
-- Yüksek karşıtlık temasında marka renkleri kullanılmaz; renkler Windows'undur.
-- Renkler yalnızca `Themes/Brand.xaml` içinde tanımlanır. Sayfalarda onaltılık renk kodu yazılmaz.
-
-## Yazı
-
-- **Başlıklar:** Bricolage Grotesque, yarı kalın: 28 (ekran), 20 (pencere ve iş adı), 15 (bölüm ve kart).
-- **Gövde:** Windows'un kendi yazısı (Segoe UI Variable). Liste, form ve düğmeler Windows gibi görünür.
-- **Not:** 12, ikincil renk. Asıl bilgi not olarak yazılmaz.
+Başlık yazısı Bricolage Grotesque'tir (site ve `og.png`).
 
 ## Dil
 
@@ -60,7 +51,7 @@ Kısa, sakin, "siz" diliyle. Uygulama ne olduğunu ve ne yapılacağını söyle
 | --- | --- | --- |
 | Çıkar | Ayıkla, dışa aktar, extract | Menüde, düğmede ve bildirimde aynı sözcük |
 | Arşiv oluştur, sıkıştır | Paketle | |
-| Amaç | Preset, profil | |
+| Sıkıştırma: Hızlı, Dengeli, Maksimum… | Preset, profil, amaç | Listenin adı "Sıkıştırma"dır |
 | Parçalara böl | Volume, cilt | Belgelerde "ciltli arşiv" geçebilir |
 | Klasör | Dizin | |
 | 43 dosya çıkarıldı. | İşlem başarıyla tamamlandı! | Sonuç sayıyla söylenir |
@@ -85,7 +76,7 @@ Kısa, sakin, "siz" diliyle. Uygulama ne olduğunu ve ne yapılacağını söyle
 | --- | --- |
 | `docs/assets/logo.svg` | Logo; ölçülerin aslı |
 | `tools/brand-assets.ps1` | Uygulama ve arşiv simgeleri, Windows 11 menü paketinin logoları, `og.png` |
-| `src/AfuZip.App/Themes/Brand.xaml` | Renkler, yazı biçimleri, satır biçimleri |
-| `src/AfuZip.App/Controls/ZipperBar.xaml` | Fermuar |
-| `src/AfuZip.App/Services/Dialogs.cs` | Bütün pencerelerin ortak başlığı ve teması |
-| `src/AfuZip.App/Assets/Fonts/` | Bricolage Grotesque (SIL OFL 1.1) |
+| `src/AfuZip.App/Themes/Styles.xaml` | Not yazısı, simge düğmesi ve satır biçimleri; renk tanımlamaz |
+| `src/AfuZip.App/Services/FileIcons.cs` | Dosya simgeleri ve tür adları (Windows'tan) |
+| `src/AfuZip.App/Services/Dialogs.cs` | Bütün diyalogların teması ve sırası |
+| `tools/fonts/` | Bricolage Grotesque (SIL OFL 1.1); yalnızca `og.png` çizilirken kullanılır, uygulamaya girmez |

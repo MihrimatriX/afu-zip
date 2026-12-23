@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AFU Zip: Windows için arşiv programı</title>
-  <meta name="description" content="AFU Zip, Windows için 7-Zip motorlu, sade bir arşiv programı. Elli biçimi açar, tek tıkla çıkarır, sıkıştırırken codec değil amaç sorar.">
+  <meta name="description" content="AFU Zip, Windows için 7-Zip motorlu, sade bir arşiv programı. Elli biçimi açar, tek tıkla çıkarır, arşivin içini Windows Gezgini gibi gösterir.">
   <meta name="theme-color" content="#2457E6">
   <meta property="og:title" content="AFU Zip">
   <meta property="og:description" content="Aç, çıkar, sıkıştır. Windows için 7-Zip motorlu, sade ve güçlü arşiv programı.">
@@ -455,7 +455,7 @@
         <div>
           <p class="lede">
             AFU Zip, Windows için 7-Zip motorlu bir arşiv programı. Elli biçimi açar, tek tıkla çıkarır, sıkıştırırken
-            codec değil amaç sorar. Ekranda yalnızca arşiviniz var.
+            codec sormaz. Arşivin içi, Windows Gezgini'ndeki bir klasör gibi görünür.
           </p>
           <div class="actions">
             <a class="button primary" href="https://github.com/MihrimatriX/afu-zip/releases/latest">
@@ -533,9 +533,9 @@
             </dd>
           </div>
           <div class="feature">
-            <dt>Amaç seçerek sıkıştırır</dt>
+            <dt>Yöntem bilmeden sıkıştırır</dt>
             <dd>
-              LZMA2 mi Zstandard mı diye düşünmeniz gerekmez: amacınızı seçersiniz, AFU Zip biçimi ve ayarları belirler,
+              LZMA2 mi Zstandard mı diye düşünmeniz gerekmez: Hızlı, Dengeli ya da Maksimum dersiniz, AFU Zip biçimi ve ayarları belirler,
               tahmini boyutu, süreyi ve belleği gösterir. <strong>Bütün yöntemler pakettedir ve bütün çekirdekler kullanılır.</strong> İçeriğin çoğu zaten sıkıştırılmışsa (video, jpg) bunu da söyler.
               AES-256 şifreleme ve ciltlere bölme dahil.
             </dd>
@@ -573,24 +573,24 @@
         <p class="intro">Görüntüler uygulamanın kendisinden.</p>
         <div class="shots">
           <figure>
-            <img src="assets/screens/baslangic.png" width="1280" height="820" loading="lazy" alt="AFU Zip başlangıç ekranı: dosya bırakma alanı, Arşiv aç ve Arşiv oluştur düğmeleri, son açılan arşivler">
-            <figcaption>Başlangıç: bırakın, gerisini AFU Zip anlasın. Arşiv açılır, diğer dosyalar sıkıştırılır.</figcaption>
+            <img src="assets/screens/baslangic.png" width="1280" height="820" loading="lazy" alt="AFU Zip başlangıç ekranı: Arşiv aç ve Arşiv oluştur düğmeleri, son açılan arşivlerin listesi">
+            <figcaption>Başlangıç: dosyayı pencereye bırakın. Arşivse açılır, değilse sıkıştırılır.</figcaption>
           </figure>
           <figure>
-            <img src="assets/screens/arsiv-acik.png" width="1280" height="820" loading="lazy" alt="AFU Zip penceresinde açık proje.7z arşivi: klasörler ve dosyalar, boyut ve tarih sütunlarıyla">
-            <figcaption>Arşiv sekmesi: en sık yapılan iş tek tıkta, diğerleri adıyla yanında.</figcaption>
+            <img src="assets/screens/arsiv-acik.png" width="1280" height="820" loading="lazy" alt="AFU Zip penceresinde açık proje.7z arşivi: solda klasör ağacı, sağda tarih, tür ve boyut sütunlarıyla dosyalar">
+            <figcaption>Arşivin içi Windows Gezgini gibi gezilir; çıkarmak tek tık.</figcaption>
           </figure>
           <figure>
             <img src="assets/screens/arsiv-koyu.png" width="1280" height="820" loading="lazy" alt="Koyu temada AFU Zip: solda klasör ağacı, sağda yöntem ve boyut sütunlarıyla dosya listesi">
-            <figcaption>Koyu tema ve klasör ağacı; pencere genişledikçe sütunlar açılır.</figcaption>
+            <figcaption>Koyu tema. Sütunları siz seçer, genişliklerini sürükleyerek ayarlarsınız.</figcaption>
           </figure>
           <figure>
-            <img src="assets/screens/olustur.png" width="1280" height="820" loading="lazy" alt="Arşiv oluştur penceresi: ad, klasör ve altı amaç kartı; her kartta tahmini boyut ve süre">
-            <figcaption>Arşiv oluştururken amaç seçilir; her kart ne kadar yer ve süre gerektiğini söyler.</figcaption>
+            <img src="assets/screens/olustur.png" width="1280" height="820" loading="lazy" alt="Arşiv oluştur penceresi: dosyalar, ad, konum ve tahmini boyut ile süreyi gösteren sıkıştırma seçimi">
+            <figcaption>Arşiv oluştururken her seçenek yaklaşık boyutu ve süreyi önceden söyler.</figcaption>
           </figure>
           <figure>
-            <img src="assets/screens/ilerleme.png" width="544" height="162" loading="lazy" alt="İlerleme penceresi: Oyun kayıtları.7z, yüzde 17, kapanan fermuar, hız ve kalan süre">
-            <figcaption>İlerleme bir fermuardır: sıkıştırırken kapanır, çıkarırken açılır.</figcaption>
+            <img src="assets/screens/ilerleme.png" width="480" height="156" loading="lazy" alt="İlerleme penceresi: Oyun kayıtları.7z sıkıştırılıyor; o anki dosya, dosya sayısı, hız ve kalan süre">
+            <figcaption>Süren iş hangi dosyada olduğunu, hızı ve kalan süreyi gösterir.</figcaption>
           </figure>
           <figure>
             <img src="assets/screens/explorer-menu.png" width="540" height="526" loading="lazy" alt="Windows 11 Explorer sağ tık menüsünde AFU Zip alt menüsü: Buraya çıkar, klasöre çıkar, Test et, 7z ve zip olarak sıkıştır">
@@ -602,15 +602,15 @@
 
     <section id="sikistirma">
       <div class="wrap">
-        <h2>Codec değil, amaç seçin</h2>
+        <h2>Codec bilmeniz gerekmez</h2>
         <p class="intro">
-          Yeni arşiv oluştururken altı amaçtan birini seçersiniz; AFU Zip biçimi ve ayarları belirleyip sonucu önceden
+          Yeni arşiv oluştururken altı seçenekten birini seçersiniz; AFU Zip biçimi ve ayarları belirleyip sonucu önceden
           tahmin eder. Gelişmiş ayarlar her zaman bir tık uzakta.
         </p>
 
         <div class="picker">
           <fieldset>
-            <legend class="sr-only">Amaç</legend>
+            <legend class="sr-only">Sıkıştırma</legend>
             <label class="opt"><input type="radio" name="preset" value="fast"><span class="p-name">Hızlı</span><span class="p-when">En kısa sürede biter</span></label>
             <label class="opt"><input type="radio" name="preset" value="balanced" checked><span class="p-name">Dengeli</span><span class="p-when">Çoğu iş için doğru seçim</span></label>
             <label class="opt"><input type="radio" name="preset" value="max"><span class="p-name">Maksimum</span><span class="p-when">Daha küçük arşiv, daha uzun süre</span></label>
@@ -681,7 +681,7 @@ dotnet run --project src/AfuZip.Cli -- a yedek.7z Belgeler -m max  <span class="
           <li class="done"><span class="phase">0</span><div><h3>Temel</h3><p>7z.dll köprüsü, yedek motor, komut satırı.</p></div></li>
           <li class="done"><span class="phase">1</span><div><h3>Okuma</h3><p>Sekmeler, klasör ağacı, arama, iç içe arşivler, görev kuyruğu, parola.</p></div></li>
           <li class="dropped"><span class="phase">2</span><div><h3>Önizleme</h3><p>0.6'da çıkarıldı: AFU Zip yalnızca arşiv programı olsun diye.</p></div></li>
-          <li class="done"><span class="phase">3</span><div><h3>Oluşturma ve düzenleme</h3><p>Amaç seçimi, tahmin, AES-256, ciltler; ekle, sil, yeniden adlandır.</p></div></li>
+          <li class="done"><span class="phase">3</span><div><h3>Oluşturma ve düzenleme</h3><p>Hazır sıkıştırma seçenekleri, tahmin, AES-256, ciltler; ekle, sil, yeniden adlandır.</p></div></li>
           <li class="done"><span class="phase">4</span><div><h3>Windows entegrasyonu</h3><p>Kurulum programı, seçime göre değişen sağ tık menüsü, Birlikte aç, Explorer'a sürükleme, dışarıda düzenleme, bildirimler.</p></div></li>
           <li class="next"><span class="phase">5</span><div><h3>Sıkıştırma gücü</h3><p>Bütün yöntemler, donanıma göre ayar, "Arşivlik" kipi ve paralel açma hazır. Sırada dosya türüne göre yöntem var: metne PPMd, ham sese Delta.</p></div></li>
           <li><span class="phase">6</span><div><h3>1.0</h3><p>İmzalı sürüm: Windows 11'in yeni sağ tık menüsü ve SmartScreen uyarısız kurulum; sertleştirme ve ilk kararlı sürüm.</p></div></li>
