@@ -155,6 +155,7 @@ try {
   $r = [Win]::Bounds($window); $width = $r.R - $r.L; $height = $r.B - $r.T
   $scale = [Win]::GetDpiForWindow($window) / 96
   $middle = ($width / $scale) / 2
+  Write-Host "Pencere: $(Get-Bounds), ölçek %$([int]($scale * 100))"
   Save-Shot 'pencere-baslangic'
   Test-Caption 'Sekme yokken başlık çubuğu' (24, 70, 200, $middle, -260) (6, 14, 24, 36, 45)
   Test-That 'Ayarlar düğmesi tıklanır' ((Get-Hit -174 24) -eq 1) "$(Get-Hit -174 24)"
@@ -202,11 +203,13 @@ try {
   Start-App "`"$work\deneme.zip`""
   Test-That 'Son yerinde ve boyunda açılır' ((Get-Bounds) -eq $before) "$(Get-Bounds), beklenen $before"
   Save-Shot 'pencere-arsiv'
-  Test-Caption 'Sekme varken boş alan' (24, 400, 600, -260) (6, 14, 24, 36, 45)
+  # "+" ile ayarlar düğmesinin arası; küçük ekranda pencere dar açılır, noktalar ona göre
+  $r = [Win]::Bounds($window); $middle = (($r.R - $r.L) / $scale) / 2
+  Test-Caption 'Sekme varken boş alan' (24, 280, $middle, -260) (6, 14, 24, 36, 45)
   Test-That 'Sekme tıklanır' ((Get-Hit 100 30) -eq 1) "$(Get-Hit 100 30)"
   Test-That '"+" düğmesi tıklanır' ((Get-Hit 220 32) -eq 1) "$(Get-Hit 220 32)"
   [void][Win]::ShowWindow($window, 3); Start-Sleep -Milliseconds 700
-  Test-Caption 'Büyütülmüşken boş alan' (30, 400, 700, -260) (10, 24, 40)
+  Test-Caption 'Büyütülmüşken boş alan' (30, 280, 400, -260) (10, 24, 40)
   Stop-App
 
   # --- Büyütülmüş kapatıldı
