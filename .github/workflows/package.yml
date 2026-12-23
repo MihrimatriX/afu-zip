@@ -2,7 +2,7 @@ name: package
 
 # Hangi dala gönderilirse gönderilsin kod değişince denenebilir paket: testler geçerse x64 ve ARM64 için kurulum
 # programı ve taşınabilir zip, çalışmanın sayfasındaki "Artifacts" bölümüne eklenir (30 gün durur). Sürüm numarası
-# 0.7.1-dev.42 biçiminde; burası GitHub'da sürüm yayınlamaz.
+# 0.8.0-dev.42 biçiminde; burası GitHub'da sürüm yayınlamaz.
 #
 # release.yml de paketlerini bu iş akışından alır: yayınlanan sürüm aynı testlerden ve aynı betikten geçer.
 on:

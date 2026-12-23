@@ -63,15 +63,17 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           cat > notes.md <<'NOTES'
+          **Yenilikler:** [değişiklik günlüğü](https://github.com/MihrimatriX/afu-zip/blob/main/CHANGELOG.md)
+
           **Kurulum programı (önerilen):** `AfuZip-…-setup-x64.exe`. Yönetici izni istemez; Başlat menüsüne ekler,
           Explorer sağ tık menüsünü ve "Birlikte aç" kaydını açar, Program Ekle/Kaldır'dan kaldırılır.
 
           **Taşınabilir:** zip'i bir klasöre açın, `AfuZip.exe`'yi çalıştırın; sağ tık menüsü için başlangıç ekranındaki
-          "Ekle" düğmesi ya da **Ayarlar → Explorer sağ tık menüsü**.
+          "Ekle" düğmesi ya da **Ayarlar → Windows → Sağ tık menüsü**.
 
           - **x64**: çoğu bilgisayar. **ARM64**: Snapdragon işlemcili Windows bilgisayarlar.
           - Arşiv motorları (7-Zip ve 7-Zip ZS, GNU LGPL) pakete dahildir; ayrıca hiçbir şey kurmanız gerekmez.
-          - "Hızlı" amaçla yapılan 7z'ler Zstandard kullanır: AFU Zip, NanaZip ve 7-Zip ZS açar, resmî 7-Zip açamaz.
+          - "Hızlı" ile yapılan 7z'ler Zstandard kullanır: AFU Zip, NanaZip ve 7-Zip ZS açar, resmî 7-Zip açamaz.
             Başkasına gönderirken "Dengeli", "Maksimum" ya da "Paylaşım"ı seçin.
           - Windows 11'de menü şimdilik "Daha fazla seçenek göster" altında (7-Zip gibi). Üstteki yeni menü imzalı
             sürümle gelecek.
