@@ -16,6 +16,7 @@ internal sealed class SevenZipReader : IArchiveReader
     private readonly IPasswordProvider? _passwords;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Guid _classId;
+    private readonly ReadFault _readFault;
     private string? _password;
 
     /// <summary>SFX gibi önünde veri olan arşivler için tarama sınırı.</summary>
@@ -25,8 +26,9 @@ internal sealed class SevenZipReader : IArchiveReader
 
     private SevenZipReader(SevenZipLibrary library, string path, SevenZipFormat format, IInArchive archive, FileStream file,
         IReadOnlyList<FileStream> volumes, IReadOnlyList<string> missingVolumes, IPasswordProvider? passwords, string? password,
-        bool headersEncrypted)
+        bool headersEncrypted, ReadFault readFault)
     {
+        _readFault = readFault;
         Library = library;
         HeadersEncrypted = headersEncrypted;
         _volumes = volumes;
@@ -41,6 +43,9 @@ internal sealed class SevenZipReader : IArchiveReader
         Entries = ReadEntries();
         IsSolid = ReadArchiveProperty(ItemPropId.Solid, static v => v.AsBool()) ?? false;
         Warnings = ReadWarnings(missingVolumes);
+        // 7-Zip okunamayan yeri atlayıp arşivi yine de açtı.
+        if (readFault.Take() is { } unread)
+            Warnings = [.. Warnings, $"Liste eksik olabilir: {unread.Message}"];
     }
 
     public string ArchivePath { get; }
@@ -57,6 +62,9 @@ internal sealed class SevenZipReader : IArchiveReader
 
     /// <summary>Güncelleme (IOutArchive) aynı nesne üzerinden yapılır; yalnızca yazıcı kullanır.</summary>
     internal IInArchive InArchive => _archive;
+
+    /// <summary>Son çağrıdan beri arşiv dosyasını okurken çıkan ilk hata; alınınca silinir.</summary>
+    internal Exception? TakeReadFault() => _readFault.Take();
 
     internal string? KnownPassword => _password;
 
@@ -91,19 +99,20 @@ internal sealed class SevenZipReader : IArchiveReader
 
             var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess);
             IInArchive? archive = null;
-            var callback = new OpenCallback(path, options.Passwords, ct);
+            var readFault = new ReadFault();
+            var callback = new OpenCallback(path, options.Passwords, readFault, ct);
             try
             {
                 archive = library.CreateInArchive(format.ClassId);
                 var maxCheckStart = MaxCheckStart;
-                var hr = archive.Open(new InStreamAdapter(file), &maxCheckStart, callback);
+                var hr = archive.Open(Input(path, file, readFault), &maxCheckStart, callback);
 
                 if (hr == HResult.S_OK)
                     return new SevenZipReader(library, path, format, archive, file, [.. callback.Volumes], [.. callback.MissingVolumes],
-                        options.Passwords, callback.PasswordUsed, headersEncrypted: callback.PasswordRequested);
+                        options.Passwords, callback.PasswordUsed, headersEncrypted: callback.PasswordRequested, readFault);
 
                 ct.ThrowIfCancellationRequested();
-                if (callback.Fault is { } fault)
+                if ((readFault.Take() ?? callback.Fault) is { } fault)
                     ExceptionDispatchInfo.Throw(fault);
                 if (callback.PasswordRequested)
                 {
@@ -249,9 +258,9 @@ internal sealed class SevenZipReader : IArchiveReader
     /// <param name="testMode">0 = çıkar, 1 = test (veri açılır, CRC doğrulanır, yazılmaz).</param>
     private void RunExtract(uint[]? indices, int testMode, IExtractSink sink, IPasswordProvider? passwords,
         IProgress<ArchiveProgress>? progress, CancellationToken ct) =>
-        RunExtract(_archive, indices, testMode, sink, passwords, progress, ct);
+        RunExtract(_archive, _readFault, indices, testMode, sink, passwords, progress, ct);
 
-    private unsafe void RunExtract(IInArchive archive, uint[]? indices, int testMode, IExtractSink sink, IPasswordProvider? passwords,
+    private unsafe void RunExtract(IInArchive archive, ReadFault readFault, uint[]? indices, int testMode, IExtractSink sink, IPasswordProvider? passwords,
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         bool[]? requested = null;
@@ -262,6 +271,7 @@ internal sealed class SevenZipReader : IArchiveReader
                 requested[i] = true;
         }
 
+        readFault.Take(); // önceki işlemden kalan
         var callback = new ExtractCallback(sink, ArchivePath, Entries, requested, passwords, _password, progress, ct);
         int hr;
         if (indices is null)
@@ -278,10 +288,12 @@ internal sealed class SevenZipReader : IArchiveReader
         if (callback.Fault is { } fault)
             ExceptionDispatchInfo.Throw(fault);
         ct.ThrowIfCancellationRequested();
+        if (hr != HResult.S_OK && readFault.Take() is { } unread)
+            ExceptionDispatchInfo.Throw(unread);
         if (callback.PasswordRequested && callback.PasswordUsed is null)
             throw new ArchivePasswordException(ArchivePath, wasProvided: false);
         if (hr != HResult.S_OK)
-            throw new IOException($"7-Zip çıkarma işlemi başarısız (0x{hr:X8}).");
+            throw new IOException($"7-Zip arşivi çıkaramadı: {HResult.Describe(hr)}.") { HResult = hr };
 
         // Yanlış parolada Extract yine S_OK döner; hata girdi bazında gelir. Parolayı yalnızca
         // hiçbir girdi parola hatası vermediyse hatırlıyoruz, aksi halde bir sonraki işlemde tekrar sorulur.
@@ -310,14 +322,15 @@ internal sealed class SevenZipReader : IArchiveReader
         {
             IInArchive? archive = null;
             FileStream? file = null;
+            var readFault = new ReadFault();
             try
             {
-                (archive, file) = OpenAgain(stop.Token);
+                (archive, file) = OpenAgain(readFault, stop.Token);
                 var sink = createSink();
                 for (int i; (i = Interlocked.Increment(ref next)) < plan.Chunks.Count;)
                 {
                     var part = total.Begin();
-                    RunExtract(archive, plan.Chunks[i], testMode, sink, passwords: null, part, stop.Token);
+                    RunExtract(archive, readFault, plan.Chunks[i], testMode, sink, passwords: null, part, stop.Token);
                 }
             }
             catch (Exception ex)
@@ -347,7 +360,11 @@ internal sealed class SevenZipReader : IArchiveReader
         fault?.Throw();
     }
 
-    private unsafe (IInArchive, FileStream) OpenAgain(CancellationToken ct)
+    /// <summary>Arşivi 7-Zip'e okutan akış; okuma hatası dosyanın adıyla <paramref name="readFault"/>'ta kalır.</summary>
+    private static InStreamAdapter Input(string path, FileStream file, ReadFault readFault) =>
+        new(file, ex => readFault.Set(ReadFault.Describe(path, ex)));
+
+    private unsafe (IInArchive, FileStream) OpenAgain(ReadFault readFault, CancellationToken ct)
     {
         var file = new FileStream(ArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess);
         IInArchive? archive = null;
@@ -355,9 +372,13 @@ internal sealed class SevenZipReader : IArchiveReader
         {
             archive = Library.CreateInArchive(_classId);
             ulong maxCheckStart = MaxCheckStart;
-            var hr = archive.Open(new InStreamAdapter(file), &maxCheckStart, new OpenCallback(ArchivePath, null, ct));
+            var hr = archive.Open(Input(ArchivePath, file, readFault), &maxCheckStart, new OpenCallback(ArchivePath, null, readFault, ct));
             if (hr != HResult.S_OK)
-                throw new IOException($"7-Zip arşivi yeniden açamadı (0x{hr:X8}).");
+            {
+                if (readFault.Take() is { } unread)
+                    ExceptionDispatchInfo.Throw(unread);
+                throw new IOException($"7-Zip arşivi yeniden açamadı: {HResult.Describe(hr)}.") { HResult = hr };
+            }
             archive.GetNumberOfItems(out var count);
             // Dosya bu arada değiştiyse indeksler başka girdileri gösterir.
             if (count != Entries.Count)

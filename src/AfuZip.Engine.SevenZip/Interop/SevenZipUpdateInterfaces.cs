@@ -43,6 +43,18 @@ internal unsafe partial interface IArchiveUpdateCallback : IProgress
     [PreserveSig] int SetOperationResult(int operationResult);
 }
 
+/// <summary>
+/// Güncellemede eski arşivin verisi çözülemezse 7-Zip hangi girdide ne bulduğunu buradan söyler; UpdateItems'ın kendisi
+/// yalnızca E_FAIL döner. Güncelleme callback'inden QI ile istenir.
+/// </summary>
+[GeneratedComInterface]
+[Guid("23170F69-40C1-278A-0000-000600220000")]
+internal partial interface IArchiveExtractCallbackMessage2
+{
+    /// <param name="indexType">1: <paramref name="index"/> eski arşivdeki girdi; 2: sıkıştırma bloğu.</param>
+    [PreserveSig] int ReportExtractResult(uint indexType, uint index, int opRes);
+}
+
 [GeneratedComInterface]
 [Guid("23170F69-40C1-278A-0000-000600A00000")]
 internal unsafe partial interface IOutArchive

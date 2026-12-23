@@ -461,6 +461,121 @@ public class SevenZipEngineTests
             RunSevenZip("t", archive);
     }
 
+    /// <summary>
+    /// 7z.dll okuyamadığı dosya için yalnızca 0x80004005 döner. Kullanıcı hangi dosyanın neden okunamadığını görmeli; dosyanın
+    /// bir bölümünü kilitleyen program (veritabanı, Outlook) bunun gerçek hayattaki örneği.
+    /// </summary>
+    [Theory]
+    [InlineData("kilitli.7z")]
+    [InlineData("kilitli.zip")]
+    public async Task UnreadableArchive_NamesFileAndReason(string name)
+    {
+        RequireSevenZip();
+        using var temp = new TempDir();
+        var archive = await CreateWithRandomFile(temp, name);
+        var before = File.ReadAllBytes(archive);
+        var delete = new ArchiveUpdate { Delete = ["proje/a.txt"] };
+        var rename = new ArchiveUpdate { Rename = new Dictionary<string, string> { ["proje"] = "yeni" } };
+
+        using (LockRange(archive, before.Length / 2))
+        {
+            foreach (var update in new[] { delete, rename })
+                AssertLocked(archive, await Assert.ThrowsAsync<IOException>(() => Engine.PrepareUpdateAsync(archive, update, OpenOptions.Default, ct: Ct)));
+
+            await using var reader = await Engine.OpenAsync(archive, OpenOptions.Default, Ct);
+            AssertLocked(archive, await Assert.ThrowsAsync<IOException>(() => reader.TestAsync(ct: Ct)));
+            AssertLocked(archive, await Assert.ThrowsAsync<IOException>(() =>
+                reader.ExtractAsync(null, new ExtractionOptions(temp["çıktı"]), ct: Ct)));
+        }
+
+        // Kilit kalkınca aynı düzenleme çalışır; başarısız denemeler arşive dokunmamış, artık bırakmamıştır.
+        Assert.Equal(before, File.ReadAllBytes(archive));
+        Assert.Empty(Directory.GetFiles(temp.Path, "*.tmp"));
+        using var pending = await Engine.PrepareUpdateAsync(archive, delete, OpenOptions.Default, ct: Ct);
+        pending.Commit();
+    }
+
+    /// <summary>Okuyucu açıkken çıkan hata sonraki işleme taşınmaz.</summary>
+    [Fact]
+    public async Task ReadFault_DoesNotLeakIntoNextOperation()
+    {
+        RequireSevenZip();
+        using var temp = new TempDir();
+        var archive = await CreateWithRandomFile(temp, "x.7z");
+        await using var reader = await Engine.OpenAsync(archive, OpenOptions.Default, Ct);
+        using (LockRange(archive, new FileInfo(archive).Length / 2))
+            await Assert.ThrowsAsync<IOException>(() => reader.TestAsync(ct: Ct));
+
+        var test = await reader.TestAsync(ct: Ct);
+        Assert.True(test.Success, string.Join("; ", test.Failed));
+    }
+
+    [Theory]
+    [InlineData("yeni.7z")]
+    [InlineData("yeni.zip")]
+    [InlineData("yeni.tar")]
+    public async Task UnreadableSource_NamesFileAndReason(string name)
+    {
+        RequireSevenZip();
+        using var temp = new TempDir();
+        temp.WriteFile("proje/a.txt", "merhaba");
+        var locked = temp.WriteFile("proje/kilitli.bin", ManagedEngineTests.RandomBytes(400_000));
+        var archive = temp[name];
+        using (LockRange(locked, 200_000))
+            AssertLocked(locked, await Assert.ThrowsAsync<IOException>(() =>
+                Engine.CreateAsync(new CreateRequest(archive, [temp["proje"]], CompressionPreset.ForPath(archive)), ct: Ct)));
+        Assert.Empty(Directory.GetFiles(temp.Path));
+    }
+
+    /// <summary>Solid bloktan silmek eski veriyi çözmeyi gerektirir. Bozuksa düzenleme durur ve bozuk dosya adıyla söylenir.</summary>
+    [Theory]
+    [InlineData(0.5, "proje/büyük.bin", "CRC")]    // sıkışmayan veri olduğu gibi durur: çözülür ama sağlaması tutmaz
+    [InlineData(0.95, "proje/a.txt", "veri hatası")] // sıkışmış veri çözülemez: yalnızca bloğun başı bilinir
+    public async Task EditingDamagedBlock_NamesFile_AndKeepsArchive(double position, string entry, string reason)
+    {
+        RequireSevenZip();
+        using var temp = new TempDir();
+        var random = new Random(2);
+        temp.WriteFile("proje/metin.txt", string.Concat(Enumerable.Range(0, 200_000).Select(_ => (char)('a' + random.Next(6)))));
+        var archive = await CreateWithRandomFile(temp, "bozuk.7z");
+        var bytes = File.ReadAllBytes(archive);
+        for (var i = 0; i < 40; i++)
+            bytes[(int)(bytes.Length * position) + i] ^= 0x5A;
+        File.WriteAllBytes(archive, bytes);
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Engine.PrepareUpdateAsync(archive, new ArchiveUpdate { Delete = ["proje/a.txt"] }, OpenOptions.Default, ct: Ct));
+        Assert.Contains($"'{entry}'", error.Message);
+        Assert.Contains(reason, error.Message);
+        Assert.Equal(bytes, File.ReadAllBytes(archive));
+        Assert.Empty(Directory.GetFiles(temp.Path, "*.tmp"));
+    }
+
+    private static async Task<string> CreateWithRandomFile(TempDir temp, string name)
+    {
+        temp.WriteFile("proje/a.txt", string.Concat(Enumerable.Repeat("satır\n", 5000)));
+        temp.WriteFile("proje/büyük.bin", ManagedEngineTests.RandomBytes(400_000));
+        await Engine.CreateAsync(new CreateRequest(temp[name], [temp["proje"]], CompressionPreset.ForPath(name)), ct: Ct);
+        return temp[name];
+    }
+
+    /// <summary>Dosyayı paylaşıma açık tutar ama bir bölümünü kilitler: açılır, o bölüm okunamaz.</summary>
+    private static FileStream LockRange(string path, long position)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+#pragma warning disable CA1416 // bu testler yalnızca Windows'ta çalışır
+        stream.Lock(position, 1000);
+#pragma warning restore CA1416
+        return stream;
+    }
+
+    private static void AssertLocked(string path, IOException error)
+    {
+        Assert.StartsWith($"'{Path.GetFullPath(path)}' okunamadı: ", error.Message);
+        Assert.Equal(unchecked((int)0x80070021), error.HResult); // ERROR_LOCK_VIOLATION
+        Assert.NotNull(error.InnerException);
+    }
+
     [Fact]
     public async Task EditEncrypted_RequiresPassword_AndEncryptsNewFiles()
     {

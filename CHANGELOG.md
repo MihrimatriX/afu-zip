@@ -2,6 +2,15 @@
 
 Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/).
 
+## [Yayınlanmadı]
+
+### Düzeltildi
+- Bir dosya okunamadığında yalnızca "7-Zip arşivi yazamadı (0x80004005)" deniyordu. Artık hangi dosyanın neden
+  okunamadığı yazar; örneğin dosyanın bir bölümünü başka bir programın kilitlediği. Oluşturma, düzenleme, test ve
+  çıkarmada, iki motorda da.
+- Bozuk bir 7z düzenlenirken bozuk dosyanın adı ve arşivin değiştirilmediği söylenir (önce `0x20000002` gibi bir kod).
+- Bellek yetmeyince ve Windows hatalarında kodun yanında açıklaması da görünür.
+
 ## [0.8.1] - 2026-12-23
 
 ### Düzeltildi

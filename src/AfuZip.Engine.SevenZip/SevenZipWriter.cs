@@ -118,7 +118,7 @@ internal static class SevenZipWriter
         var items = ArchiveUpdatePlanner.Plan([], new ArchiveUpdate(), sources);
         var handler = SevenZipProperties.HandlerFor(preset.Format);
         using var target = new OutputTarget(request.ArchivePath, request.VolumeSize);
-        Write(libraryFor(handler, preset.Method), handler, items, source: null, preset, request.Password,
+        Write(libraryFor(handler, preset.Method), handler, items, old: null, preset, request.Password,
             request.EncryptHeaders, request.Threads, request.MemoryLimit, target.Stream, progress, ct);
         target.Commit();
     }
@@ -151,7 +151,7 @@ internal static class SevenZipWriter
             var target = new OutputTarget(archivePath);
             try
             {
-                Write(library, handler, items, reader.InArchive, preset, password, reader.HeadersEncrypted, threads: null, memoryLimit: null,
+                Write(library, handler, items, reader, preset, password, reader.HeadersEncrypted, threads: null, memoryLimit: null,
                     target.Stream, progress, ct);
                 return target;
             }
@@ -244,7 +244,8 @@ internal static class SevenZipWriter
         return stem + ".tar";
     }
 
-    private static void Write(SevenZipLibrary library, string handler, IReadOnlyList<UpdateItem> items, IInArchive? source,
+    /// <param name="old">Güncellenen arşiv; yeni arşivde null.</param>
+    private static void Write(SevenZipLibrary library, string handler, IReadOnlyList<UpdateItem> items, SevenZipReader? old,
         CompressionPreset preset, string? password, bool encryptHeaders, int? threads, long? memoryLimit, Stream output,
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
@@ -257,9 +258,8 @@ internal static class SevenZipWriter
             throw new NotSupportedException(problem);
 
         // Güncellemede aynı nesne kullanılır: 7-Zip eski girdileri sıkıştırılmış haliyle kopyalar.
-        var created = source is null;
-        var archive = source is not null
-            ? (IOutArchive)(object)source
+        var archive = old is not null
+            ? (IOutArchive)(object)old.InArchive
             : library.CreateOutArchive(format.ClassId);
 
         try
@@ -284,7 +284,8 @@ internal static class SevenZipWriter
             var tuning = CompressionTuner.Tune(preset, input, SystemResources.Current(), threads, memoryLimit);
             ApplyProperties(archive, handler, preset, password, encryptHeaders, tuning);
 
-            var callback = new UpdateCallback(items, source, password, progress, ct);
+            old?.TakeReadFault(); // önceki işlemden kalan
+            var callback = new UpdateCallback(items, old?.InArchive, old?.Entries ?? [], password, progress, ct);
             int hr;
             try
             {
@@ -295,18 +296,19 @@ internal static class SevenZipWriter
                 callback.CloseOpenStreams();
             }
 
-            if (callback.Fault is { } fault)
+            // Eski arşiv okunamadıysa öbür hatalar bunun sonucudur.
+            if ((old?.TakeReadFault() ?? callback.Fault) is { } fault)
                 ExceptionDispatchInfo.Throw(fault);
             ct.ThrowIfCancellationRequested();
             if (hr == unchecked((int)0x80070057))
                 throw new NotSupportedException($"7z.dll bu ayarlarla yazamıyor ({handler}, {preset.Method} {preset.Level}; 0x{hr:X8}).");
             if (hr != HResult.S_OK)
-                throw new IOException($"7-Zip arşivi yazamadı (0x{hr:X8}).");
+                throw new IOException($"7-Zip arşivi yazamadı: {HResult.Describe(hr)}.") { HResult = hr };
             output.Flush();
         }
         finally
         {
-            if (created && (object)archive is ComObject comObject)
+            if (old is null && (object)archive is ComObject comObject)
                 comObject.FinalRelease();
         }
     }

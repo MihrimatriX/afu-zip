@@ -81,19 +81,24 @@ internal sealed unsafe partial class OutStreamSeekAdapter(Stream stream, Action<
 internal sealed unsafe partial class UpdateCallback(
     IReadOnlyList<UpdateItem> items,
     IInArchive? source,
+    IReadOnlyList<ArchiveEntry> sourceEntries,
     string? password,
     IProgress<ArchiveProgress>? progress,
-    CancellationToken ct) : IArchiveUpdateCallback, ICryptoGetTextPassword2, ICryptoGetTextPassword
+    CancellationToken ct) : IArchiveUpdateCallback, IArchiveExtractCallbackMessage2, ICryptoGetTextPassword2, ICryptoGetTextPassword
 {
+    private const uint IndexIsBlock = 2;
+
+    private Exception? _fault;
     private readonly List<Stream> _streams = [];
     private readonly int _fileCount = items.Count(i => i is UpdateItem.Add { Source.IsDirectory: false });
     private long _total;
     private int _fileNumber;
     private string? _current;
 
-    public Exception? Fault { get; private set; }
+    public Exception? Fault => _fault;
 
-    public void SetFault(Exception ex) => Fault ??= ex;
+    // Zip'te dosyalar birden çok iş parçacığından okunur; ilk hata kalır.
+    public void SetFault(Exception ex) => Interlocked.CompareExchange(ref _fault, ex, null);
 
     public int SetTotal(ulong total)
     {
@@ -190,12 +195,12 @@ internal sealed unsafe partial class UpdateCallback(
             // thread sonra okur; bu yüzden dosya ilk okumada açılır, sonuna gelince kendiliğinden kapanır.
             var stream = new LazyFileStream(add.Source.FullPath, SetFault);
             _streams.Add(stream);
-            inStream = new InStreamAdapter(stream);
+            inStream = new InStreamAdapter(stream, ex => SetFault(ReadFault.Describe(add.Source.FullPath, ex)));
             return HResult.S_OK;
         }
         catch (Exception ex)
         {
-            SetFault(new IOException($"'{add.Source.FullPath}' okunamadı: {ex.Message}", ex));
+            SetFault(ReadFault.Describe(add.Source.FullPath, ex));
             return HResult.E_ABORT;
         }
     }
@@ -205,6 +210,24 @@ internal sealed unsafe partial class UpdateCallback(
         // Akışlar burada kapatılmaz (bkz. GetStream); UpdateItems bitince hepsi birden kapatılır.
         if (operationResult != 0)
             SetFault(new IOException($"7-Zip '{_current}' girdisini yazamadı (sonuç {operationResult})."));
+        return HResult.S_OK;
+    }
+
+    public int ReportExtractResult(uint indexType, uint index, int opRes)
+    {
+        var result = (OperationResult)opRes;
+        // Verinin sonundaki fazladan bayt içeriği bozmaz; 7-Zip de güncellemeyi sürdürür.
+        if (result is OperationResult.Ok or OperationResult.DataAfterEnd)
+            return HResult.S_OK;
+
+        var entry = indexType == IndexIsBlock
+            ? sourceEntries.FirstOrDefault(e => e.Block == (int)index)
+            : sourceEntries.ElementAtOrDefault((int)Math.Min(index, int.MaxValue));
+        // CRC hatası tek dosyanındır. Çözme hatasında ise yalnızca blok bilinir; verilen, bloğun ilk dosyasıdır.
+        var where = entry is null ? "Arşivdeki bir blok"
+            : result == OperationResult.CrcError ? $"Arşivdeki '{entry.Path}'"
+            : $"Arşivde '{entry.Path}' ile başlayan blok";
+        SetFault(new InvalidDataException($"{where} okunamadı: {SevenZipErrors.Describe(result, encrypted: false)}. Arşiv değiştirilmedi."));
         return HResult.S_OK;
     }
 
@@ -385,7 +408,7 @@ internal sealed class LazyFileStream(string path, Action<Exception> onFault) : S
         }
         catch (Exception ex)
         {
-            onFault(new IOException($"'{path}' okunamadı: {ex.Message}", ex));
+            onFault(ReadFault.Describe(path, ex));
             throw;
         }
     }

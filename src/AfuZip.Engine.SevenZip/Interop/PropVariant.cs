@@ -131,6 +131,17 @@ internal static class HResult
     public const int E_NOTIMPL = unchecked((int)0x80004001);
     public const int E_ABORT = unchecked((int)0x80004004);
     public const int E_FAIL = unchecked((int)0x80004005);
+    private const int E_OUTOFMEMORY = unchecked((int)0x8007000E);
+
+    /// <summary>Nedeni başka yoldan bildirilmemiş hata kodunun kullanıcıya gösterilecek karşılığı.</summary>
+    public static string Describe(int hr) => hr switch
+    {
+        E_OUTOFMEMORY => $"bellek yetmedi (0x{hr:X8})",
+        E_FAIL => $"motor nedenini bildirmedi (0x{hr:X8})",
+        // HRESULT_FROM_WIN32: iş parçacığı ya da eşitleme nesnesi oluşturulamadı gibi Windows hataları.
+        _ when (uint)hr >> 16 == 0x8007 => $"{System.Runtime.InteropServices.Marshal.GetPInvokeErrorMessage(hr & 0xFFFF).Trim()} (0x{hr:X8})",
+        _ => $"0x{hr:X8}",
+    };
 }
 
 internal enum OperationResult

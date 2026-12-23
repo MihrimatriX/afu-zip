@@ -8,7 +8,7 @@ namespace AfuZip.Engine.SevenZip.Interop;
 /// <see cref="IArchiveOpenVolumeCallback"/> üzerinden sonraki parçaları açtırır.
 /// </summary>
 [GeneratedComClass]
-internal sealed unsafe partial class OpenCallback(string archivePath, IPasswordProvider? passwords, CancellationToken ct)
+internal sealed unsafe partial class OpenCallback(string archivePath, IPasswordProvider? passwords, ReadFault readFault, CancellationToken ct)
     : IArchiveOpenCallback, ICryptoGetTextPassword, IArchiveOpenVolumeCallback
 {
     private readonly List<FileStream> _volumes = [];
@@ -60,7 +60,7 @@ internal sealed unsafe partial class OpenCallback(string archivePath, IPasswordP
 
             var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess);
             _volumes.Add(stream);
-            inStream = new InStreamAdapter(stream);
+            inStream = new InStreamAdapter(stream, ex => readFault.Set(ReadFault.Describe(path, ex)));
             return HResult.S_OK;
         }
         catch (Exception ex)

@@ -2,9 +2,26 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace AfuZip.Engine.SevenZip.Interop;
 
-/// <summary>.NET stream'ini 7-Zip'in IInStream'i olarak sunar. Hiçbir istisna native sınırı geçmez.</summary>
+/// <summary>
+/// 7-Zip okuma hatasının nedenini taşımaz; bütün işlem yalnızca E_FAIL ile biter. İlk neden burada bekler, işlemi
+/// başlatan taraf alıp kullanıcıya iletir. 7-Zip akışları kendi iş parçacıklarından okur.
+/// </summary>
+internal sealed class ReadFault
+{
+    private Exception? _first;
+
+    public void Set(Exception ex) => Interlocked.CompareExchange(ref _first, ex, null);
+
+    public Exception? Take() => Interlocked.Exchange(ref _first, null);
+
+    /// <summary>Windows mesajının sonuna .NET'in eklediği yol atılır; yol zaten baştadır.</summary>
+    public static IOException Describe(string path, Exception ex) =>
+        new($"'{path}' okunamadı: {ex.Message.Replace($" : '{path}'.", "")}", ex) { HResult = ex.HResult };
+}
+
+/// <summary>.NET stream'ini 7-Zip'in IInStream'i olarak sunar. Hiçbir istisna native sınırı geçmez; hata bildirilir.</summary>
 [GeneratedComClass]
-internal sealed unsafe partial class InStreamAdapter(Stream stream) : IInStream
+internal sealed unsafe partial class InStreamAdapter(Stream stream, Action<Exception> onFault) : IInStream
 {
     public int Read(byte* data, uint size, uint* processedSize)
     {
@@ -17,8 +34,9 @@ internal sealed unsafe partial class InStreamAdapter(Stream stream) : IInStream
                 *processedSize = (uint)read;
             return HResult.S_OK;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            onFault(ex);
             return HResult.E_FAIL;
         }
     }
@@ -48,8 +66,9 @@ internal sealed unsafe partial class InStreamAdapter(Stream stream) : IInStream
                 *newPosition = (ulong)position;
             return HResult.S_OK;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            onFault(ex);
             return HResult.E_FAIL;
         }
     }
