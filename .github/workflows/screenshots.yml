@@ -1,7 +1,8 @@
 name: screenshots
 
 # Uygulamanın gerçek ekran görüntüleri: Windows makinesinde derleyip açar, tools/screenshots.ps1 ile yakalar ve
-# ci-screenshots dalına yazar (README ve site için).
+# çalışmanın sayfasına koyar ("Artifacts" → ekran-goruntuleri). README ve sitede kullanılanlar main dalındaki
+# docs/assets/screens klasöründedir; oraya seçilip kırpılarak elle konur, bu iş akışı depoya yazmaz.
 on:
   push:
     branches: [main]
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   capture:
@@ -40,15 +41,10 @@ jobs:
         run: |
           $exe = (Get-ChildItem src/AfuZip.App/bin/x64/Release -Recurse -Filter AfuZip.exe | Select-Object -First 1).FullName
           ./tools/screenshots.ps1 -Exe $exe -Out "$env:RUNNER_TEMP/screenshots" -Work "$env:RUNNER_TEMP/shotwork"
-      - name: ci-screenshots dalına yaz
-        shell: pwsh
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --orphan ci-screenshots
-          git rm -rf --cached . | Out-Null
-          Get-ChildItem -Force | Where-Object Name -ne '.git' | Remove-Item -Recurse -Force
-          Copy-Item "$env:RUNNER_TEMP/screenshots/*.png" .
-          git add *.png
-          git commit -m "Ekran görüntüleri ($env:GITHUB_SHA)"
-          git push --force origin ci-screenshots
+      - name: Görüntüleri yükle
+        uses: actions/upload-artifact@v7
+        with:
+          name: ekran-goruntuleri
+          path: ${{ runner.temp }}/screenshots/*.png
+          retention-days: 90
+          if-no-files-found: error
