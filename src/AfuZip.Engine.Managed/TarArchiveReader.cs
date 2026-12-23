@@ -74,6 +74,7 @@ internal sealed class TarArchiveReader : ManagedReaderBase
     {
         var wanted = selected.ToDictionary(e => _ordinals[e.Index]);
         var total = selected.Sum(e => e.Size);
+        var (number, count) = (0, selected.Count(e => !e.IsDirectory));
         long done = 0;
 
         await using var stream = OpenTarStream(ArchivePath, _gzip);
@@ -83,6 +84,9 @@ internal sealed class TarArchiveReader : ManagedReaderBase
         {
             if (!wanted.Remove(ordinal++, out var entry))
                 continue;
+
+            if (!entry.IsDirectory)
+                progress?.Report(new(done, total, entry.Path, ++number, count));
 
             if (entry.IsDirectory)
             {
@@ -100,7 +104,7 @@ internal sealed class TarArchiveReader : ManagedReaderBase
             }
 
             done += entry.Size;
-            progress?.Report(new(done, total, entry.Path));
+            progress?.Report(new(done, total, entry.IsDirectory ? null : entry.Path, number, count));
         }
 
         return session.Result;
@@ -113,6 +117,7 @@ internal sealed class TarArchiveReader : ManagedReaderBase
         var result = new TestResult();
         var wanted = selected.Where(e => !e.IsDirectory && !e.IsSymlink).ToDictionary(e => _ordinals[e.Index]);
         var total = wanted.Values.Sum(e => e.Size);
+        var (number, count) = (0, wanted.Count);
         long done = 0;
 
         await using var stream = OpenTarStream(ArchivePath, _gzip);
@@ -125,10 +130,11 @@ internal sealed class TarArchiveReader : ManagedReaderBase
                 if (!wanted.Remove(ordinal++, out var entry))
                     continue;
 
+                progress?.Report(new(done, total, entry.Path, ++number, count));
                 var data = tarEntry.DataStream ?? Stream.Null;
                 await TestEntryAsync(entry, target => data.CopyToAsync(target, ct), result).ConfigureAwait(false);
                 done += entry.Size;
-                progress?.Report(new(done, total, entry.Path));
+                progress?.Report(new(done, total, entry.Path, number, count));
             }
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)

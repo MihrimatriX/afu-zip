@@ -262,7 +262,7 @@ internal sealed class SevenZipReader : IArchiveReader
                 requested[i] = true;
         }
 
-        var callback = new ExtractCallback(sink, ArchivePath, requested, passwords, _password, progress, ct);
+        var callback = new ExtractCallback(sink, ArchivePath, Entries, requested, passwords, _password, progress, ct);
         int hr;
         if (indices is null)
         {
@@ -302,7 +302,7 @@ internal sealed class SevenZipReader : IArchiveReader
         CancellationToken ct)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var total = new ProgressSum(progress, plan.TotalBytes);
+        var total = new ProgressSum(progress, plan.TotalBytes, plan.Chunks.Sum(chunk => chunk.Count(i => !Entries[(int)i].IsDirectory)));
         ExceptionDispatchInfo? fault = null;
         var next = -1;
 
@@ -373,36 +373,39 @@ internal sealed class SevenZipReader : IArchiveReader
     }
 
     /// <summary>Parçaların ilerlemesini tek bir toplamda birleştirir; alıcı aynı anda tek iş parçacığından çağrılır.</summary>
-    private sealed class ProgressSum(IProgress<ArchiveProgress>? inner, long totalBytes)
+    private sealed class ProgressSum(IProgress<ArchiveProgress>? inner, long totalBytes, int fileCount)
     {
         private readonly Lock _lock = new();
         private long _completed;
+        private int _files;
 
         public Part Begin() => new(this);
 
-        private void Advance(long bytes)
+        private void Advance(long bytes, int files, string? file)
         {
-            if (inner is null || bytes == 0)
+            if (inner is null || (bytes == 0 && files == 0))
                 return;
             // Duraklatılan görev alıcının içinde bekler; kilit öbür iş parçacıklarını da bekletir.
             lock (_lock)
             {
                 _completed += bytes;
-                inner.Report(new(Math.Min(_completed, totalBytes), totalBytes));
+                _files += files;
+                inner.Report(new(Math.Min(_completed, totalBytes), totalBytes, file, _files, fileCount));
             }
         }
 
         public sealed class Part(ProgressSum owner) : IProgress<ArchiveProgress>
         {
             private long _reported;
+            private int _files;
 
             public void Report(ArchiveProgress value)
             {
-                var step = value.CompletedBytes - _reported;
-                if (step <= 0)
-                    return;
-                _reported = value.CompletedBytes;
-                owner.Advance(step);
+                var step = Math.Max(0, value.CompletedBytes - _reported);
+                var files = value.FileNumber - _files;
+                _reported += step;
+                _files = value.FileNumber;
+                owner.Advance(step, files, value.CurrentItem);
             }
         }
     }

@@ -113,13 +113,18 @@ internal interface IExtractSink
 internal sealed unsafe partial class ExtractCallback(
     IExtractSink sink,
     string archivePath,
+    IReadOnlyList<ArchiveEntry> entries,
     bool[]? requested,
     IPasswordProvider? passwords,
     string? knownPassword,
     IProgress<ArchiveProgress>? progress,
     CancellationToken ct) : IArchiveExtractCallback, ICryptoGetTextPassword
 {
+    private readonly int _fileCount = progress is null ? 0 : entries.Count(e => !e.IsDirectory && (requested is null || requested[e.Index]));
     private long _total;
+    private long _completed;
+    private string? _file;
+    private int _fileNumber;
     private int _current = -1;
 
     public Exception? Fault { get; private set; }
@@ -139,13 +144,20 @@ internal sealed unsafe partial class ExtractCallback(
     {
         if (ct.IsCancellationRequested)
             return HResult.E_ABORT;
-        if (completeValue == null || progress is null)
+        if (completeValue == null)
             return HResult.S_OK;
+        _completed = (long)*completeValue;
+        return Report();
+    }
 
-        // İlerleme alıcısı (ör. duraklatılmış görev) istisna atabilir; native sınırı geçmemeli.
+    // İlerleme alıcısı (ör. duraklatılmış görev) istisna atabilir; native sınırı geçmemeli.
+    private int Report()
+    {
+        if (progress is null)
+            return HResult.S_OK;
         try
         {
-            progress.Report(new((long)*completeValue, _total));
+            progress.Report(new(_completed, _total, _file, _fileNumber, _fileCount));
             return HResult.S_OK;
         }
         catch (OperationCanceledException)
@@ -182,12 +194,15 @@ internal sealed unsafe partial class ExtractCallback(
             // İstenen girdi için mod ne olursa olsun indeksi kaydediyoruz: işleyici girdiyi kendisi
             // test/atla moduna düşürse bile SetOperationResult'taki hata doğru girdiye işlenir.
             _current = (int)index;
-            if (askExtractMode != 0)
-                return HResult.S_OK;
-
-            if (sink.Begin(_current) is { } target)
+            if (askExtractMode == 0 && sink.Begin(_current) is { } target)
                 outStream = new OutStreamAdapter(target, SetFault);
-            return HResult.S_OK;
+
+            // Dosya adı başlarken bildirilir: tek büyük dosyada da ilk anda ne işlendiği görünür.
+            if (entries[_current].IsDirectory)
+                return HResult.S_OK;
+            _file = entries[_current].Path;
+            _fileNumber++;
+            return Report();
         }
         catch (Exception ex)
         {

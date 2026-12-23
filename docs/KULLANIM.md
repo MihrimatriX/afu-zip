@@ -32,9 +32,10 @@ Parola gerekiyorsa CLI gizli girişle sorar; `--password` ile de verilebilir. Ya
 ## Oluşturma ve düzenleme
 
 - **Arşiv oluştur** (Ctrl+N, başlangıç ekranındaki "Arşiv oluştur" ya da arşiv olmayan dosyaları pencereye sürükleyin):
-  adı ve klasörü verip bir **amaç** seçersiniz. Her kart, eklediğiniz dosyalar için yaklaşık boyutu ve süreyi yazar.
+  adı ve konumu verip **Sıkıştırma** listesinden birini seçersiniz. Her satırda, eklediğiniz dosyalar için yaklaşık boyut ve
+  süre yazar.
 
-  | Amaç | Biçim | Ne zaman |
+  | Sıkıştırma | Biçim | Ne zaman |
   | --- | --- | --- |
   | Hızlı | 7z · Zstandard 3 · solid | Büyük dosyalar, günlük yedek. AFU Zip, NanaZip ve 7-Zip ZS açar; **resmî 7-Zip açamaz** |
   | Dengeli | 7z · Fast LZMA2 7 · solid | Çoğu iş |
@@ -43,14 +44,14 @@ Parola gerekiyorsa CLI gizli girişle sorar; `--password` ile de verilebilir. Ya
   | Paylaşım | zip · Deflate 6 | Karşı tarafın ne kullandığı bilinmiyorsa |
   | Geliştirici | tar.zst · 19 | Linux, CI, paketler |
 
-  Fast LZMA2 standart LZMA2 akışı üretir: Dengeli ve Maksimum arşivlerini 7-Zip de açar. Amaçların hızı ve oranı:
+  Fast LZMA2 standart LZMA2 akışı üretir: Dengeli ve Maksimum arşivlerini 7-Zip de açar. Hepsinin hızı ve oranı:
   [OLCUMLER.md](OLCUMLER.md).
 
   İçerik zaten sıkıştırılmışsa (video, jpg, zip) ya da seçilen yöntemi başka programlar açamıyorsa pencere bunu yazar.
   Aynı adda bir arşiv varsa adın altında söyler ve boş bir ad önerir.
 - **Gelişmiş ayarlar:** biçim (7z, zip, tar, tar.gz/xz/bz2/zst), yöntem, seviye, solid, sözlük, kelime boyu, iş
-  parçacığı, bellek sınırı ve parçalara bölme (100 MB, 700 MB, FAT32 için 4 GB, özel). Bunlardan biri değişince kart
-  seçimi kalkar, tahmin "Kendi ayarlarınız" satırında yazar.
+  parçacığı, bellek sınırı ve parçalara bölme (100 MB, 700 MB, FAT32 için 4 GB, özel). Bunlardan biri değişince
+  tahmin "Kendi ayarlarınız" satırında yazar.
 
   | Biçim | Yöntemler |
   | --- | --- |
@@ -75,7 +76,7 @@ Parola gerekiyorsa CLI gizli girişle sorar; `--password` ile de verilebilir. Ya
 **Kurulum programı** (`AfuZip-…-setup-x64.exe`) 7-Zip gibi her şeyi kendisi yapar: yalnızca geçerli kullanıcıya kurar
 (yönetici izni istemez), Başlat menüsüne ekler, sağ tık menüsünü ve "Birlikte aç" kaydını açar, Program Ekle/Kaldır'dan
 kaldırılınca hepsini temizler. Taşınabilir zip'te aynı kayıt başlangıç ekranındaki "Ekle" düğmesiyle ya da
-**Ayarlar → Windows → Sağ tık menüsü ve "Birlikte aç"** ile yapılır (komut satırından: `AfuZip.exe --register` / `--unregister`).
+**Ayarlar → Windows → Sağ tık menüsü** ile yapılır (komut satırından: `AfuZip.exe --register` / `--unregister`).
 
 Sağ tık → **AFU Zip** alt menüsü seçime göre değişir (başlıklar `AfuZip.ShellExtension.dll` eklentisinden gelir):
 
@@ -85,8 +86,8 @@ Sağ tık → **AFU Zip** alt menüsü seçime göre değişir (başlıklar `Afu
 | Her dosya ve klasör | Arşive ekle…, `"Belgeler.7z"` olarak sıkıştır, `"Belgeler.7z"` olarak sıkıştır (maksimum), `"Belgeler.zip"` olarak sıkıştır |
 | "Birlikte aç" ve Ayarlar → Varsayılan uygulamalar | 23 arşiv uzantısı (zip tabanlı belgeler hariç) |
 
-- Sağ tık işleri ana pencereyi açmaz: küçük bir ilerleme penceresi çıkar (sıkıştırırken kapanan, çıkarırken açılan bir
-  fermuar), iş bitince **"Klasörü aç"** düğmeli bir bildirim gösterip kapanır. Hata olursa açık kalır ve nedenini yazar.
+- Sağ tık işleri ana pencereyi açmaz: küçük bir ilerleme penceresi o anda hangi dosyanın işlendiğini, kaçıncı
+  dosyada olduğunu, hızı ve kalan süreyi gösterir; iş bitince **"Klasörü aç"** düğmeli bir bildirim gösterip kapanır. Hata olursa açık kalır ve nedenini yazar.
   Hiçbir dosya çıkarılamadıysa arkada boş klasör bırakmaz. Birden çok dosya seçip sıkıştırınca tek arşiv oluşur (çok sayıda seçim de tek komutla gelir).
 - **Windows 11'in yeni menüsü:** menü şimdilik 7-Zip gibi "Daha fazla seçenek göster" altında. Üstteki yeni menüye
   (NanaZip gibi) girmek imzalı bir paket ister; eklenti ve sparse paket hazır, CI'da test sertifikasıyla kurulup
@@ -100,20 +101,28 @@ Sağ tık → **AFU Zip** alt menüsü seçime göre değişir (başlıklar `Afu
 
 - **Başlangıç:** dosyayı pencereye bırakın. Arşivse açılır, değilse "Arşiv oluştur" penceresine eklenir. "Arşiv aç",
   "Arşiv oluştur" ve son açılanlar da burada; arşiv açıkken **+** düğmesi bu ekrana döner.
-- **Çıkarma:** büyük mavi düğme tek tıkla arşivin yanına çıkarır: seçim yoksa "Tümünü çıkar", varsa "Seçileni çıkar" ya da
+- **Çıkarma:** soldaki dolgulu düğme tek tıkla arşivin yanına çıkarır: seçim yoksa "Tümünü çıkar", varsa "Seçileni çıkar" ya da
   "3 öğeyi çıkar". Dosyalar ortalığa dağılacaksa arşivin adıyla klasör açılır, arşivde zaten tek klasör varsa açılmaz.
   Başka klasör ve öbür seçenekler yanındaki oktadır. Seçili klasörlerin içindekiler de çıkar.
 - **Sekmeler:** her arşiv ayrı sekmede; aynı arşiv ikinci kez açılırsa o sekmeye geçilir. Çoklu seçimle veya sürükleyerek birden fazla arşiv açılabilir.
-- **Sade düzen:** önizleme yok, yalnızca arşiv. Sekmeler, görevler ve ayarlar başlık çubuğunda; altında tek satır: Çıkar, Ekle, Sil, Test et, konum, arama (Ctrl+F) ve ⋯ menüsü. Liste varsayılan olarak ad, boyut ve tarih gösterir; oran, yöntem ve sıkıştırılmış boyut ⋯ → Sütunlar'dan açılır, dar pencerede kendiliğinden gizlenir. Klasör ağacı isteğe bağlı. Yeniden adlandırma sağ tık menüsünde ve F2'de.
-- **Alt satır:** dosya sayısı, açılmış ve arşivdeki boyut, seçim. Biten işler ve hatalar üstünde kısa bir bildirimle çıkar; bildirimdeki düğme klasörü açar. Biçim, yöntem ve öbür teknik bilgiler ⋯ → Arşiv bilgisi'nde.
-- **Ayarlar sekmesi** (Ctrl+, ya da başlık çubuğundaki dişli): tema (sistem, açık, koyu), klasör ağacı, satır yüksekliği, varsayılan sıkıştırma amacı, "Buraya çıkar" kipi, bitince klasörü aç, Explorer kaydı, bildirimler, arşiv motorları bilgisi. `%LOCALAPPDATA%\AfuZip\settings.json` dosyasına yazılır.
+- **Gezinme, Windows Gezgini gibi:** üstte geri, ileri, üst klasör, adres ve arama; altında Çıkar, Ekle, Sil, Test et ve Arşiv
+  bilgisi. Solda klasör ağacı, sağda liste. Ağaç açık klasörü izler; geri ya da yukarı gidince içinden çıktığınız klasör seçili kalır.
+- **Sütunlar:** ad, değiştirme tarihi, tür ve boyut. Başlığa tıklamak sıralar, başlıkların arasındaki çizgiyi sürüklemek
+  genişletir, başlığa sağ tıklamak sütun açıp kapatır (sıkıştırılmış boyut, oran, yöntem). Dar pencerede ağaç ve az gereken
+  sütunlar kendiliğinden gizlenir. Yeniden adlandırma sağ tık menüsünde ve F2'de.
+- **Durum çubuğu:** solda öğe sayısı ve seçim, sağda dosya sayısı, açılmış ve arşivdeki boyut. Biten işler ve hatalar üstünde kısa
+  bir bildirimle çıkar; bildirimdeki düğme klasörü açar. Biçim, yöntem ve öbür teknik bilgiler "Arşiv bilgisi"ndedir.
+- **Ayarlar sekmesi** (Ctrl+, ya da başlık çubuğundaki dişli): tema (sistem, açık, koyu), klasör ağacı, varsayılan sıkıştırma,
+  oluşturunca arşivi aç, her zaman yeni klasöre çıkar, çıkarınca klasörü aç, sağ tık menüsü, bildirimler.
+  `%LOCALAPPDATA%\AfuZip\settings.json` dosyasına yazılır.
 - **İç içe arşivler:** arşivdeki bir arşive çift tıklayınca aynı sekmede açılır; breadcrumb `dış.zip › iç.tar › klasör` biçiminde, her parça tıklanabilir.
 - **Arama:** arşivin tamamında, Türkçe büyük/küçük harf kurallarıyla.
 - **Paralel açma:** SSD'de zip'in dosyaları ve 7z'nin blokları aynı anda açılır; test de öyle. Sabit diskte, ağda ve
   tek bloklu solid arşivde sırayla.
 - **Test et:** CRC doğrulaması, hiçbir şey yazılmaz.
 - **Sorunlu arşiv uyarısı:** eksik cilt, yarım indirme, hatalı başlık gibi durumlar sessizce geçilmez; sekmenin üstünde uyarı olarak ve arşiv bilgisinde ⚠ ile gösterilir (CLI'da `UYARI:` satırı, `t` komutu hata koduyla döner).
-- **Görev kuyruğu:** çıkarma ve test arka planda; ilerleme, hız, kalan süre, duraklat/devam/iptal. Görevler ayrı bir okuyucuyla çalışır, sekmede gezinmeyi bekletmez.
+- **Süren işler:** çıkarma, sıkıştırma, test ve düzenleme arka planda yürür. Yarım saniyede bitmeyen iş kendi penceresinde
+  o anki dosyayı, dosya sayısını, hızı ve kalan süreyi gösterir; oradan duraklatılır ya da iptal edilir. Görevler ayrı bir okuyucuyla çalışır, sekmede gezinmeyi bekletmez.
 - **Parola:** gerektiğinde sorulur. Yanlışsa iş bitmez, yeniden sorulur; "Vazgeç" işi iptal eder. Doğru parola oturum boyunca hatırlanır.
 - **Varsayılan uygulamayla açma:** çift tıklanan dosya geçici klasöre çıkarılıp açılır. Programlar ve betikler güvenlik için doğrudan açılmaz.
 
@@ -128,5 +137,9 @@ Sağ tık → **AFU Zip** alt menüsü seçime göre değişir (başlıklar `Afu
 | Ctrl+F | Arşivde ara |
 | Ctrl+E | Buraya akıllı çıkar (seçim varsa seçilenleri) |
 | Enter / çift tık | Klasöre gir, iç arşivi aç, dosyayı aç |
+| Alt+Sol / Alt+Sağ | Geri / ileri (farenin yan düğmeleri de olur) |
+| Alt+Yukarı, Backspace | Üst klasör |
+| Harf yazmak | O harflerle başlayan öğeye git (liste odaktayken) |
+| Sağ / Sol (ağaçta) | Klasörü aç / kapat |
 | Backspace, Alt+↑ | Yukarı (iç arşivin kökündeyse dış arşive döner) |
 

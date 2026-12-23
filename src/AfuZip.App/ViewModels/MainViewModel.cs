@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AfuZip.App.ViewModels;
 
-/// <summary>Pencere düzeyi: sekmeler, görev kuyruğu, son açılanlar.</summary>
+/// <summary>Pencere düzeyi: sekmeler, son açılanlar, biten işlerin duyurulması.</summary>
 public sealed class MainViewModel : ObservableObject
 {
     private readonly ArchiveOpener _opener;
@@ -17,7 +17,6 @@ public sealed class MainViewModel : ObservableObject
     private readonly SevenZipEngine _sevenZip;
 
     private ArchiveTabViewModel? _selectedTab;
-    private string _status = "Bir arşiv açın (Ctrl+O) veya pencereye sürükleyin.";
     private bool _isBusy;
 
     public MainViewModel(ArchiveOpener opener, TaskQueue queue, UiPasswordProvider passwords, RecentArchives recent,
@@ -40,29 +39,20 @@ public sealed class MainViewModel : ObservableObject
 
     private void OnTaskAdded(object? sender, ArchiveTask task)
     {
-        Tasks.Insert(0, task);
+        // Süren iş ilerleme penceresinde görünür; biten iş burada kısa bir bildirimle duyurulur.
         task.PropertyChanged += (_, e) =>
         {
-            // İlerleme bildirimleri saniyede ~10 gelir; başlık yalnızca durum değişince güncellenir.
-            if (e.PropertyName == nameof(ArchiveTask.State))
-            {
-                NotifyTasks();
-                // Durum çubuğu olmadığı için biten iş kısa bir bildirimle duyurulur.
-                if (task.State == ArchiveTaskState.Completed)
-                    Notice?.Invoke(task.StatusText, NoticeKind.Success, task.ResultPath);
-                else if (task.State == ArchiveTaskState.Failed)
-                    Notice?.Invoke(task.StatusText, NoticeKind.Error, null);
-            }
-            else if (e.PropertyName == nameof(ArchiveTask.Percent))
-            {
-                OnPropertyChanged(nameof(TasksPercent));
-            }
+            if (e.PropertyName != nameof(ArchiveTask.State) || task.IsActive)
+                return;
+            _queue.RemoveFinished();
+            if (task.State == ArchiveTaskState.Completed)
+                Notice?.Invoke(task.StatusText, NoticeKind.Success, task.ResultPath);
+            else if (task.State == ArchiveTaskState.Failed)
+                Notice?.Invoke(task.StatusText, NoticeKind.Error, null);
         };
-        NotifyTasks();
     }
 
     public ObservableCollection<ArchiveTabViewModel> Tabs { get; } = [];
-    public ObservableCollection<ArchiveTask> Tasks { get; } = [];
     public ObservableCollection<RecentItem> Recent { get; } = [];
 
     public SevenZipEngine Engine => _sevenZip;
@@ -73,29 +63,15 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _selectedTab, value);
     }
 
-    public string Status { get => _status; private set => SetProperty(ref _status, value); }
-
     /// <summary>Pencerenin altında kısa süre görünen bildirim (hata, biten iş, uyarı); son değer "Klasörü aç" düğmesinin yolu.</summary>
     public event Action<string, NoticeKind, string?>? Notice;
 
-    public void Report(string message, NoticeKind kind = NoticeKind.Info)
-    {
-        Status = message;
-        Notice?.Invoke(message, kind, null);
-    }
+    private void Report(string message, NoticeKind kind) => Notice?.Invoke(message, kind, null);
+
     public bool IsBusy { get => _isBusy; private set => SetProperty(ref _isBusy, value); }
 
-    public bool HasTabs => Tabs.Count > 0;
-    public bool IsWelcomeVisible => Tabs.Count == 0;
     public bool HasRecent => Recent.Count > 0;
     public bool HasNoRecent => Recent.Count == 0;
-    public bool HasTasks => Tasks.Count > 0;
-    public bool HasActiveTasks => Tasks.Any(t => t.IsActive);
-    public bool HasNoActiveTasks => !HasActiveTasks;
-
-    /// <summary>Etkin görevlerin ortalama ilerlemesi (durum çubuğundaki küçük çubuk).</summary>
-    public double TasksPercent => Tasks.Where(t => t.IsActive).Select(t => t.Percent).DefaultIfEmpty(0).Average();
-    public string TasksHeader => _queue.ActiveCount is var active and > 0 ? $"Görevler · {active} etkin" : "Görevler";
 
     /// <summary>Arşiv zaten açıksa o sekmeye geçer; değilse yeni sekmede açar.</summary>
     public async Task<ArchiveTabViewModel?> OpenAsync(string path)
@@ -108,7 +84,6 @@ public sealed class MainViewModel : ObservableObject
         }
 
         IsBusy = true;
-        Status = $"Açılıyor: {Path.GetFileName(path)}";
         var tab = new ArchiveTabViewModel(_opener, _queue, _passwords);
         tab.Notice += OnTabNotice;
         try
@@ -116,9 +91,7 @@ public sealed class MainViewModel : ObservableObject
             await tab.LoadAsync(path);
             Tabs.Add(tab);
             SelectedTab = tab;
-            Status = tab.Status;
             RememberRecent(path);
-            NotifyTabs();
             return tab;
         }
         catch (ArchivePasswordException ex)
@@ -137,8 +110,7 @@ public sealed class MainViewModel : ObservableObject
         }
 
         // Sekme arayüzü oluşturulurken hata olduysa koleksiyonda yarım bir sekme kalmasın.
-        if (Tabs.Remove(tab))
-            NotifyTabs();
+        Tabs.Remove(tab);
         tab.Notice -= OnTabNotice;
         await tab.DisposeAsync();
         return null;
@@ -152,34 +124,24 @@ public sealed class MainViewModel : ObservableObject
         Tabs.Remove(tab);
         if (SelectedTab == tab)
             SelectedTab = Tabs.LastOrDefault();
-        NotifyTabs();
         await tab.DisposeAsync();
-    }
-
-    public void ClearFinishedTasks()
-    {
-        foreach (var task in _queue.RemoveFinished())
-            Tasks.Remove(task);
-        NotifyTasks();
     }
 
     // --- Oluşturma ---------------------------------------------------------------------------------
 
-    /// <summary>Oluşturma diyaloğu ayarlardaki varsayılan hazır ayarla ve "bitince aç" tercihiyle açılır.</summary>
+    /// <summary>Oluşturma diyaloğu ayarlardaki varsayılan sıkıştırmayla açılır.</summary>
     public CreateArchiveViewModel NewCreateArchive(IEnumerable<string> sources)
     {
         var viewModel = new CreateArchiveViewModel(sources, _sevenZip.IsAvailable ? _sevenZip.CanWrite : null);
-        var settings = SettingsStore.Current;
         var preferred = viewModel.Presets.ToList()
-            .FindIndex(p => p.IsAvailable && string.Equals(p.Preset.Id, settings.DefaultPreset, StringComparison.OrdinalIgnoreCase));
+            .FindIndex(p => string.Equals(p.Preset.Id, SettingsStore.Current.DefaultPreset, StringComparison.OrdinalIgnoreCase));
         if (preferred >= 0 && preferred != viewModel.SelectedPresetIndex)
             viewModel.SelectedPresetIndex = preferred;
-        viewModel.OpenWhenDone = settings.OpenArchiveWhenCreated;
         return viewModel;
     }
 
-    /// <summary>Arşivi görev kuyruğunda oluşturur; istenirse bitince yeni sekmede açar.</summary>
-    public ArchiveTask CreateArchive(CreateRequest request, bool openWhenDone)
+    /// <summary>Arşivi görev kuyruğunda oluşturur; ayarlarda isteniyorsa bitince yeni sekmede açar.</summary>
+    public ShellJob CreateArchive(CreateRequest request)
     {
         var ui = SynchronizationContext.Current;
         var name = Path.GetFileName(request.ArchivePath);
@@ -198,13 +160,13 @@ public sealed class MainViewModel : ObservableObject
                         $@"^{System.Text.RegularExpressions.Regex.Escape(Path.GetFileName(request.ArchivePath))}\.\d{{3}}$"))
                     .Sum(f => new FileInfo(f).Length);
 
-            if (openWhenDone && ui is not null)
+            if (SettingsStore.Current.OpenArchiveWhenCreated && ui is not null)
                 ui.Post(_ => _ = OpenAsync(first), null);
             task.ResultPath = first;
             return $"{name} hazır: {ByteSize.Format(size)}.";
         });
         _created.Add(created);
-        return created;
+        return new ShellJob { Task = created, Subject = name, Verb = "oluşturuldu", RevealPath = request.ArchivePath, Notify = false };
     }
 
     public async Task CloseAllAsync()
@@ -233,20 +195,5 @@ public sealed class MainViewModel : ObservableObject
             Recent.Add(item);
         OnPropertyChanged(nameof(HasRecent));
         OnPropertyChanged(nameof(HasNoRecent));
-    }
-
-    private void NotifyTabs()
-    {
-        OnPropertyChanged(nameof(HasTabs));
-        OnPropertyChanged(nameof(IsWelcomeVisible));
-    }
-
-    private void NotifyTasks()
-    {
-        OnPropertyChanged(nameof(HasTasks));
-        OnPropertyChanged(nameof(HasActiveTasks));
-        OnPropertyChanged(nameof(HasNoActiveTasks));
-        OnPropertyChanged(nameof(TasksPercent));
-        OnPropertyChanged(nameof(TasksHeader));
     }
 }

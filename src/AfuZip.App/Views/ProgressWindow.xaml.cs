@@ -6,17 +6,17 @@ using AfuZip.Core;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace AfuZip.App.Views;
 
 /// <summary>
-/// Sağ tık işleri için küçük pencere. İşler başarıyla bitince bildirim gösterip kendiliğinden kapanır;
+/// Süren işler: ne yapılıyor, hangi dosyada, ne kadar kaldı. İşler başarıyla bitince bildirim gösterip kendiliğinden kapanır;
 /// bir iş başarısız olursa hata okunabilsin diye açık kalır.
 /// </summary>
 public sealed partial class ProgressWindow : Window
 {
-    private const int WindowWidth = 560;
+    private const int WindowWidth = 480;
+    private const double MaxListHeight = 520; // sonrası kaydırılır
     private bool _closeConfirmed;
     private bool _dialogRoom;
     private bool _closed;
@@ -24,16 +24,12 @@ public sealed partial class ProgressWindow : Window
     public ProgressWindow()
     {
         InitializeComponent();
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(TitleBar);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMaximizable = false;
             presenter.IsResizable = false;
         }
         AppIcon.Apply(AppWindow);
-        if (AppIcon.SmallPngPath is { } png)
-            TitleIcon.Source = new BitmapImage(new Uri(png));
         WindowTheme.Apply(this);
 
         AppWindow.Closing += OnClosing;
@@ -80,14 +76,28 @@ public sealed partial class ProgressWindow : Window
         {
             if (e.PropertyName == nameof(ArchiveTask.State))
                 OnJobStateChanged(job);
+            else if (e.PropertyName == nameof(ArchiveTask.PercentText))
+                UpdateTitle();
         };
         UpdateSummary();
-        Resize();
+        UpdateTitle();
+    }
+
+    /// <summary>Görev çubuğunda ve Alt+Tab'da da okunur: "%42 · proje.7z", birden çok işte "%42 · 3 iş".</summary>
+    private void UpdateTitle()
+    {
+        if (_closed)
+            return;
+        var active = Jobs.Where(j => j.Task.IsActive).ToList();
+        var what = active.Count > 1 ? $"{active.Count:N0} iş" : (active.FirstOrDefault() ?? Jobs[^1]).Subject;
+        var percent = active.FirstOrDefault(j => j.Task.State != ArchiveTaskState.Queued)?.Task.PercentText;
+        Title = string.IsNullOrEmpty(percent) ? what : $"{percent} · {what}";
     }
 
     private async void OnJobStateChanged(ShellJob job)
     {
         UpdateSummary();
+        UpdateTitle();
         switch (job.Task.State)
         {
             case ArchiveTaskState.Completed when job.Notify:
@@ -102,10 +112,9 @@ public sealed partial class ProgressWindow : Window
                 return;
         }
 
-        // Hata gözden kaçmasın: pencere (arkada ya da simge durumundaysa) öne gelir ve kutuya yer açar.
+        // Hata gözden kaçmasın: pencere arkada ya da simge durumundaysa öne gelir.
         if (job.IsFailed)
         {
-            Resize();
             if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
                 presenter.Restore();
             Activate();
@@ -135,15 +144,32 @@ public sealed partial class ProgressWindow : Window
             : Jobs.Count == 1 ? "" : failed > 0 ? $"{failed:N0} iş tamamlanamadı" : "Hepsi tamamlandı";
     }
 
-    private void OnReveal(object sender, RoutedEventArgs e)
+    private void OnPause(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).Tag is ShellJob { RevealPath: { } path })
-            Notifications.Reveal(path);
+        (((FrameworkElement)sender).Tag as ShellJob)?.Task.Pause();
+        FocusCounterpart(sender);
     }
 
-    private void OnPause(object sender, RoutedEventArgs e) => (((FrameworkElement)sender).Tag as ShellJob)?.Task.Pause();
+    private void OnResume(object sender, RoutedEventArgs e)
+    {
+        (((FrameworkElement)sender).Tag as ShellJob)?.Task.Resume();
+        FocusCounterpart(sender);
+    }
 
-    private void OnResume(object sender, RoutedEventArgs e) => (((FrameworkElement)sender).Tag as ShellJob)?.Task.Resume();
+    /// <summary>
+    /// Basılan düğme kaybolunca odak yerine gelen düğmeye geçer (Duraklat ↔ Devam et). Yoksa sıradaki "İptal et"e
+    /// kaçar ve boşluk tuşuna bir kez daha basmak işi iptal ederdi.
+    /// </summary>
+    private void FocusCounterpart(object sender)
+    {
+        var button = (Button)sender;
+        var state = button.FocusState == FocusState.Unfocused ? FocusState.Programmatic : button.FocusState;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (button.Parent is Panel panel && panel.Children.OfType<Button>().FirstOrDefault(b => b.Visibility == Visibility.Visible) is { } next)
+                next.Focus(state);
+        });
+    }
 
     private void OnCancel(object sender, RoutedEventArgs e) => (((FrameworkElement)sender).Tag as ShellJob)?.Task.Cancel();
 
@@ -195,15 +221,20 @@ public sealed partial class ProgressWindow : Window
         return true;
     }
 
+    private void OnContentSizeChanged(object sender, SizeChangedEventArgs e) => Resize();
+
+    /// <summary>Pencere içeriği kadardır: hata kutusu, yeni iş ya da büyük yazı boyutu gelince kendisi büyür.</summary>
     private void Resize()
     {
+        if (_closed)
+            return;
         var scale = GetDpiForWindow(Handle) / 96.0;
-        // Başlık + işler (dörtten sonrası kaydırılır) + hata kutuları + alt satır.
-        var height = 52 + 118 * Math.Clamp(Jobs.Count, 1, 4) + 104 * Math.Min(Jobs.Count(j => j.IsFailed), 2)
-                     + (Footer.Visibility == Visibility.Visible ? 56 : 0);
+        // İçerik henüz ölçülmediyse (pencere yeni açılıyor) tek işin boyu.
+        var height = Math.Min(JobList.ActualHeight > 0 ? JobList.ActualHeight : 128, MaxListHeight)
+                     + (Footer.Visibility == Visibility.Visible ? Footer.ActualHeight : 0);
         if (_dialogRoom)
             height = Math.Max(400, height);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(WindowWidth * scale), (int)(height * scale)));
+        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32((int)(WindowWidth * scale), (int)Math.Ceiling(height * scale)));
     }
 
     private void CenterOnScreen()

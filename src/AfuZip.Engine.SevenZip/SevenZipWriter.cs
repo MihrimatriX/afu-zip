@@ -375,7 +375,10 @@ internal static class SevenZipWriter
         public void Report(ArchiveProgress value)
         {
             var scale = value.TotalBytes > 0 ? (double)phaseBytes / value.TotalBytes : 1;
-            inner.Report(new ArchiveProgress(offset + (long)(value.CompletedBytes * scale), total, value.CurrentItem));
+            // İkinci aşamanın tek "dosyası" ara tar'dır; sayısı kullanıcıya bir şey söylemez.
+            var counted = value.FileCount > 1;
+            inner.Report(new ArchiveProgress(offset + (long)(value.CompletedBytes * scale), total, value.CurrentItem,
+                counted ? value.FileNumber : 0, counted ? value.FileCount : 0));
         }
     }
 }

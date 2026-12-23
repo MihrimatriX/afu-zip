@@ -17,7 +17,7 @@ namespace AfuZip.App;
 
 /// <summary>
 /// Sekme şeridi başlık çubuğunda; sekmelerin görünümleri TabView'ın dışında, <c>ViewHost</c>'ta tutulur
-/// (sekme değişince kaydırma konumu ve seçim kaybolmasın). Hiç sekme yokken başlangıç ekranı görünür.
+/// (sekme değişince kaydırma konumu ve seçim kaybolmasın). Sekme seçili değilken başlangıç ekranı görünür.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -45,8 +45,12 @@ public sealed partial class MainWindow : Window
 
         WindowTheme.Apply(this);
         SettingsStore.Changed += OnSettingsChanged;
-        Root.Loaded += (_, _) => ReserveCaptionButtons();
-        Root.SizeChanged += (_, _) => ReserveCaptionButtons();
+        Root.Loaded += (_, _) =>
+        {
+            FollowWindow();
+            OpenButton.Focus(FocusState.Pointer); // klavyeye dokunulmadan odak çerçevesi çıkmasın
+        };
+        Root.SizeChanged += (_, _) => FollowWindow();
 
         _toastTimer = DispatcherQueue.CreateTimer();
         _toastTimer.IsRepeating = false;
@@ -115,10 +119,11 @@ public sealed partial class MainWindow : Window
         Toast.IsOpen = false;
     }
 
-    /// <summary>Simge durumuna küçült / kapat düğmeleri sekmelerin üstüne binmesin.</summary>
-    private void ReserveCaptionButtons()
+    /// <summary>Simge durumuna küçült / kapat düğmeleri sekmelerin üstüne binmesin; simgeler ekranın ölçeğine uysun.</summary>
+    private void FollowWindow()
     {
         var scale = Root.XamlRoot?.RasterizationScale ?? 1;
+        FileIcons.Scale = scale;
         TitleArea.Padding = new Thickness(0, 0, AppWindow.TitleBar.RightInset / scale, 0);
     }
 
@@ -182,7 +187,9 @@ public sealed partial class MainWindow : Window
         foreach (var (viewKey, view) in _views)
             view.Visibility = Equals(viewKey, key) ? Visibility.Visible : Visibility.Collapsed;
         Home.Visibility = key is null ? Visibility.Visible : Visibility.Collapsed;
+        // "+" başlangıç ekranına götürür; zaten oradayken ve başka sekme yokken gereksizdir.
         TitleName.Visibility = Tabs.TabItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Tabs.IsAddTabButtonVisible = Tabs.TabItems.Count > 0;
     }
 
     private void SyncSelectedTab()
@@ -317,11 +324,7 @@ public sealed partial class MainWindow : Window
 
     private void OnDragLeave(object sender, DragEventArgs e) => HighlightDrop(false);
 
-    private void HighlightDrop(bool active)
-    {
-        HomeZipper.Value = active ? 100 : 38;
-        DropHighlight.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-    }
+    private void HighlightDrop(bool active) => DropHighlight.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Arşivler açılır; arşiv olmayan dosya ve klasörlerle "arşiv oluştur" diyaloğu açılır.</summary>
     private async void OnDrop(object sender, DragEventArgs e)
@@ -383,17 +386,7 @@ public sealed partial class MainWindow : Window
     {
         var viewModel = ViewModel.NewCreateArchive(sources);
         if (await CreateArchivePanel.ShowAsync(Content.XamlRoot, () => Handle, viewModel) is { } request)
-        {
-            var task = ViewModel.CreateArchive(request, viewModel.OpenWhenDone);
-            App.ShowJob(new ShellJob
-            {
-                Task = task,
-                Subject = Path.GetFileName(request.ArchivePath),
-                Verb = "oluşturuldu",
-                RevealPath = request.ArchivePath,
-                Notify = false,
-            });
-        }
+            App.ShowJob(ViewModel.CreateArchive(request));
     }
 
     // --- Windows ile bütünleşme ------------------------------------------------------------------
@@ -416,14 +409,4 @@ public sealed partial class MainWindow : Window
     /// <summary>Öneri kapatıldıysa bir daha gösterilmez (Ayarlar'dan her zaman eklenebilir).</summary>
     private void OnSuggestionClosed(InfoBar sender, object args) =>
         SettingsStore.Update(x => x.HideShellSuggestion = true, notify: false);
-
-    // --- Görevler --------------------------------------------------------------------------------
-
-    private void OnClearTasks(object sender, RoutedEventArgs e) => ViewModel.ClearFinishedTasks();
-
-    private void OnPauseTask(object sender, RoutedEventArgs e) => (((FrameworkElement)sender).Tag as ArchiveTask)?.Pause();
-
-    private void OnResumeTask(object sender, RoutedEventArgs e) => (((FrameworkElement)sender).Tag as ArchiveTask)?.Resume();
-
-    private void OnCancelTask(object sender, RoutedEventArgs e) => (((FrameworkElement)sender).Tag as ArchiveTask)?.Cancel();
 }

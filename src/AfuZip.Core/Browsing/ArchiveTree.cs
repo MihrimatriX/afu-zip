@@ -5,6 +5,7 @@ namespace AfuZip.Core;
 public enum SortColumn
 {
     Name,
+    Type,
     Size,
     PackedSize,
     Ratio,
@@ -98,6 +99,9 @@ public sealed class ArchiveTree
 
     public FolderNode Root { get; }
 
+    /// <summary>Dosya türünün adı ("Metin Belgesi"); türe göre sıralama buna bakar. Verilmezse uzantı.</summary>
+    public Func<string, string> TypeNameOf { get; init; } = static name => System.IO.Path.GetExtension(name);
+
     public int FolderCount => _subfolders.Count - 1;
 
     public bool FolderExists(string folder) => _subfolders.ContainsKey(folder);
@@ -124,7 +128,7 @@ public sealed class ArchiveTree
     }
 
     /// <summary>Ada göre (büyük/küçük harf ve Türkçe kurallarına duyarlı) arar; klasörler ve dosyalar.</summary>
-    public IReadOnlyList<TreeItem> Search(string query, int limit = 5000)
+    public IReadOnlyList<TreeItem> Search(string query, SortColumn sort = SortColumn.Name, bool descending = false, int limit = 5000)
     {
         query = query.Trim();
         if (query.Length == 0)
@@ -145,7 +149,7 @@ public sealed class ArchiveTree
                 results.Add(new TreeItem(entry.Path, entry.Name, false, entry, null));
         }
 
-        results.Sort(Comparer(SortColumn.Name, false));
+        results.Sort(Comparer(sort, descending));
         return results.Count > limit ? results[..limit] : results;
     }
 
@@ -199,6 +203,7 @@ public sealed class ArchiveTree
 
             var result = sort switch
             {
+                SortColumn.Type when !a.IsFolder => _nameOrder.Compare(TypeNameOf(a.Name), TypeNameOf(b.Name)),
                 SortColumn.Size => a.Size.CompareTo(b.Size),
                 SortColumn.PackedSize => Nullable.Compare(a.PackedSize, b.PackedSize),
                 SortColumn.Ratio => Nullable.Compare(a.Ratio, b.Ratio),

@@ -23,8 +23,8 @@
   <img src="docs/assets/screens/arsiv-koyu.png" width="760" alt="Koyu temada AFU Zip: klasör ağacı ve arşiv içeriği">
 </p>
 <p align="center">
-  <img src="docs/assets/screens/olustur.png" width="494" alt="Arşiv oluştur: altı amaç kartı, her birinde tahmini boyut ve süre">
-  <img src="docs/assets/screens/ilerleme.png" width="262" alt="İlerleme penceresi: sıkıştırdıkça kapanan fermuar">
+  <img src="docs/assets/screens/olustur.png" width="494" alt="Arşiv oluştur: dosyalar, ad, konum ve tahmini boyutuyla sıkıştırma seçimi">
+  <img src="docs/assets/screens/ilerleme.png" width="262" alt="İlerleme penceresi: o anki dosya, dosya sayısı, hız ve kalan süre">
 </p>
 
 > **Geliştirme sürümü (v0.7).** [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında kurulum programı
@@ -33,11 +33,13 @@
 
 - **Her biçimi açar:** 7z, ZIP, RAR, TAR ve sıkıştırılmış türleri, ISO, CAB, WIM ve 7-Zip'in tanıdığı ~50 biçim; iç içe arşivler aynı sekmede.
 - **Tek tıkla çıkarır:** arşivin yanına, dağınıksa kendi klasörüne; bitince "Klasörü aç".
-- **Amaç seçerek sıkıştırır:** Hızlı, Dengeli, Maksimum, Arşivlik, Paylaşım, Geliştirici; her birinin tahmini boyutu ve süresi kartında yazar. AES-256, parçalara bölme.
+- **Yöntem bilmeden sıkıştırır:** Hızlı, Dengeli, Maksimum, Arşivlik, Paylaşım, Geliştirici; her birinin yanında tahmini boyutu ve süresi yazar. AES-256, parçalara bölme.
 - **Bütün yöntemler, bütün çekirdekler:** LZMA2, Fast LZMA2, Zstandard, Brotli, LZ4, PPMd, BZip2 ve ötesi. Sözlük, iş
   parçacığı ve bellek bilgisayarınıza göre ayarlanır, isterseniz elle seçilir ([ölçümler](docs/OLCUMLER.md)).
 - **Kendi kendine yeter:** iki arşiv motoru da (7-Zip ve 7-Zip ZS) uygulamanın içindedir.
 - **Arşivi yerinde düzenler:** ekle, sil, yeniden adlandır; yarıda kalan işlem eski arşivi bozmaz.
+- **Windows Gezgini gibi:** klasör ağacı, adres çubuğu, geri ve ileri, sütunlar, Windows'un simgeleri ve vurgu rengi. Süren iş hangi
+  dosyada olduğunu gösterir.
 - **Windows ile bütünleşir:** Explorer sağ tık menüsü (buraya çıkar, klasöre çıkar, 7z, 7z (maksimum) ya da zip olarak sıkıştır), "Birlikte aç",
   Explorer'a sürükleyip bırakma, dışarıda düzenlenen dosyayı arşive geri yazma, görev çubuğunda ilerleme, bildirimler.
 - **Güvenli varsayılanlar:** zip slip, zip bomb, ADS ve aygıt adlarına karşı korumalı çıkarma; Mark-of-the-Web korunur.

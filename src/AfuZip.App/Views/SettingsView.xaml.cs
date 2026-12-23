@@ -22,13 +22,12 @@ public sealed partial class SettingsView : UserControl
         var s = SettingsStore.Current;
         ThemeBox.SelectedIndex = (int)s.Theme;
         TreeToggle.IsOn = s.ShowFolderTree;
-        CompactToggle.IsOn = s.CompactRows;
         foreach (var preset in CompressionPreset.All)
             PresetBox.Items.Add(preset.DisplayName);
         PresetBox.SelectedIndex = Math.Max(0, CompressionPreset.All.ToList().FindIndex(p => p.Id == s.DefaultPreset));
         ShowPreset();
         OpenCreatedToggle.IsOn = s.OpenArchiveWhenCreated;
-        ExtractModeBox.SelectedIndex = (int)s.ExtractHere;
+        ExtractFolderToggle.IsOn = s.ExtractHere == ExtractHereMode.AlwaysFolder;
         RevealToggle.IsOn = s.RevealAfterExtract;
         ShellToggle.IsOn = ShellIntegration.IsRegistered;
         NotifyToggle.IsOn = s.Notifications;
@@ -40,15 +39,14 @@ public sealed partial class SettingsView : UserControl
         // Olaylar ilk değerler atandıktan sonra bağlanır; yoksa açılışta her biri "değişti" sayılırdı.
         ThemeBox.SelectionChanged += (_, _) => SettingsStore.Update(x => x.Theme = (ThemeChoice)ThemeBox.SelectedIndex);
         TreeToggle.Toggled += (_, _) => SettingsStore.Update(x => x.ShowFolderTree = TreeToggle.IsOn);
-        CompactToggle.Toggled += (_, _) => SettingsStore.Update(x => x.CompactRows = CompactToggle.IsOn);
         PresetBox.SelectionChanged += (_, _) =>
         {
             SettingsStore.Update(x => x.DefaultPreset = SelectedPreset.Id, notify: false);
             ShowPreset();
         };
         OpenCreatedToggle.Toggled += (_, _) => SettingsStore.Update(x => x.OpenArchiveWhenCreated = OpenCreatedToggle.IsOn, notify: false);
-        ExtractModeBox.SelectionChanged += (_, _) =>
-            SettingsStore.Update(x => x.ExtractHere = (ExtractHereMode)ExtractModeBox.SelectedIndex, notify: false);
+        ExtractFolderToggle.Toggled += (_, _) => SettingsStore.Update(
+            x => x.ExtractHere = ExtractFolderToggle.IsOn ? ExtractHereMode.AlwaysFolder : ExtractHereMode.Smart, notify: false);
         RevealToggle.Toggled += (_, _) => SettingsStore.Update(x => x.RevealAfterExtract = RevealToggle.IsOn, notify: false);
         NotifyToggle.Toggled += (_, _) => SettingsStore.Update(x => x.Notifications = NotifyToggle.IsOn, notify: false);
         ShellToggle.Toggled += OnShellToggled;
@@ -57,11 +55,6 @@ public sealed partial class SettingsView : UserControl
             if (!ShellIntegration.IsRegistered)
                 ShellToggle.IsOn = true;
             await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:defaultapps?registeredAppUser=AFU%20Zip"));
-        };
-        EngineFolderButton.Click += (_, _) =>
-        {
-            if (_engine.LibraryPath is { } path)
-                Notifications.Reveal(path);
         };
         LogFolderButton.Click += (_, _) =>
         {
@@ -76,26 +69,13 @@ public sealed partial class SettingsView : UserControl
 
     private CompressionPreset SelectedPreset => CompressionPreset.All[Math.Max(0, PresetBox.SelectedIndex)];
 
-    private void ShowPreset() => PresetText.Text = $"Yeni arşiv penceresi bununla açılır. {SelectedPreset.Description}";
+    private void ShowPreset() => PresetText.Text = SelectedPreset.Description;
 
-    private void ShowEngine()
-    {
-        if (_engine.LibraryPath is { } path)
-        {
-            var writable = _engine.Formats.Count(f => f.CanUpdate);
-            EngineTitle.Text = $"Hazır: {_engine.Formats.Count} biçimi açar, {writable} biçimde arşiv oluşturur";
-            EngineText.Text = _engine.HasZstd
-                ? $"{path}\n{_engine.ExtendedLibraryPath}\nTüm yöntemler kullanılabilir: {string.Join(", ", CompressionMethods.For(ArchiveFormat.SevenZip, _engine.CanWrite).Select(m => m.Name))}."
-                : $"{path}\nEk motor (7z-zs.dll) eksik: Zstandard, Brotli, LZ4 ve Fast LZMA2 ile sıkıştırılamaz. AFU Zip'i yeniden kurun.";
-            EngineFolderButton.IsEnabled = true;
-        }
-        else
-        {
-            EngineTitle.Text = "Arşiv motoru bulunamadı";
-            EngineText.Text = "7z.dll eksik: yalnızca zip, tar ve tar.gz açılıp oluşturulabilir. AFU Zip'i yeniden kurun.";
-            EngineFolderButton.IsEnabled = false;
-        }
-    }
+    private void ShowEngine() => EngineText.Text = !_engine.IsAvailable
+        ? "Arşiv motoru (7z.dll) eksik: yalnızca zip, tar ve tar.gz açılıp oluşturulabilir. AFU Zip'i yeniden kurun."
+        : _engine.HasZstd
+            ? $"Motor: 7-Zip ve 7-Zip ZS (GNU LGPL). {_engine.Formats.Count} biçimi açar, {_engine.Formats.Count(f => f.CanUpdate)} biçimde arşiv oluşturur."
+            : "Ek motor (7z-zs.dll) eksik: Zstandard, Brotli, LZ4 ve Fast LZMA2 ile sıkıştırılamaz. AFU Zip'i yeniden kurun.";
 
     private void OnShellToggled(object sender, RoutedEventArgs e)
     {

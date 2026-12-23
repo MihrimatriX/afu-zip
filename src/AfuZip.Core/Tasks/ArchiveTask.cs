@@ -14,7 +14,7 @@ public enum ArchiveTaskState
     Canceled,
 }
 
-/// <summary>Görevin türü: arayüz adını ve ilerleme çubuğunun yönünü (fermuar kapanır, açılır, gözden geçirilir) belirler.</summary>
+/// <summary>Görevin türü: arayüzde işin adını belirler ("çıkarılıyor", "sıkıştırılıyor").</summary>
 public enum ArchiveTaskKind
 {
     Compress,
@@ -43,6 +43,8 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
     private ArchiveTaskState _state;
     private double? _fraction;
     private string? _currentItem;
+    private int _fileNumber;
+    private int _fileCount;
     private string? _message;
     private double _bytesPerSecond;
     private TimeSpan? _remaining;
@@ -67,6 +69,8 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
 
     public ArchiveTaskState State => _state;
     public double? Fraction => _fraction;
+
+    /// <summary>Şu an işlenen dosyanın arşivdeki yolu ("src/Oyun/Oyuncu.cs").</summary>
     public string? CurrentItem => _currentItem;
     public string? Message => _message;
     public double BytesPerSecond => _bytesPerSecond;
@@ -79,35 +83,23 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
     public double Percent => (_fraction ?? 0) * 100;
     public bool IsIndeterminate => _state == ArchiveTaskState.Running && _fraction is null;
 
-    /// <summary>"%42 · 85 MB/sn · 12 sn kaldı" gibi tek satırlık özet.</summary>
+    /// <summary>"%42"; ilerleme henüz bilinmiyorsa boş. Aşağı yuvarlanır: %100 yalnızca iş gerçekten bitince görünür.</summary>
+    public string PercentText => _fraction is null ? "" : $"%{Math.Floor(Percent + 1e-6):0}";
+
+    /// <summary>Tek satırlık durum: "%42 · 45 / 312 dosya · 85 MB/sn · 12 sn kaldı", "Duraklatıldı · %42", "Sırada" ya da bitince sonuç.</summary>
     public string StatusText => _state switch
     {
         ArchiveTaskState.Queued => "Sırada",
-        ArchiveTaskState.Paused => $"Duraklatıldı · %{Percent:0}",
-        ArchiveTaskState.Running when _fraction is null => _currentItem ?? "Çalışıyor",
+        ArchiveTaskState.Running or ArchiveTaskState.Paused when _fraction is null => _state == ArchiveTaskState.Paused ? "Duraklatıldı" : "Hazırlanıyor",
+        ArchiveTaskState.Paused => $"Duraklatıldı · {PercentText}",
         ArchiveTaskState.Running => string.Join(" · ", new[]
         {
-            $"%{Percent:0}",
+            PercentText,
+            _fileCount > 1 && _fileNumber > 0 ? $"{_fileNumber:N0} / {_fileCount:N0} dosya" : null,
             _bytesPerSecond > 0 ? $"{ByteSize.Format((long)_bytesPerSecond)}/sn" : null,
             _remaining is { } r ? $"{FormatDuration(r)} kaldı" : null,
         }.Where(s => s is not null)),
         _ => _message ?? _state.ToString(),
-    };
-
-    /// <summary>"%42"; ilerleme henüz bilinmiyorsa boş.</summary>
-    public string PercentText => _fraction is null ? "" : $"%{Percent:0}";
-
-    /// <summary>Yüzde dışındaki ayrıntı: "85 MB/sn · 12 sn kaldı", "Duraklatıldı", "Sırada" ya da bitince sonuç.</summary>
-    public string DetailText => _state switch
-    {
-        ArchiveTaskState.Paused => "Duraklatıldı",
-        ArchiveTaskState.Running when _fraction is null => "Hazırlanıyor",
-        ArchiveTaskState.Running => string.Join(" · ", new[]
-        {
-            _bytesPerSecond > 0 ? $"{ByteSize.Format((long)_bytesPerSecond)}/sn" : null,
-            _remaining is { } r ? $"{FormatDuration(r)} kaldı" : null,
-        }.Where(s => s is not null)),
-        _ => StatusText,
     };
 
     public Task Completion => _completion.Task;
@@ -152,6 +144,8 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
             _fraction = value.Fraction;
             if (value.CurrentItem is not null)
                 _currentItem = value.CurrentItem;
+            _fileNumber = value.FileNumber;
+            _fileCount = value.FileCount;
 
             var seconds = _clock.Elapsed.TotalSeconds;
             if (seconds > 0.5 && value.CompletedBytes > 0)
@@ -227,13 +221,13 @@ public sealed class ArchiveTask : INotifyPropertyChanged, IProgress<ArchiveProgr
         }
 
         Notify(nameof(State), nameof(IsActive), nameof(CanPause), nameof(CanResume), nameof(Message),
-            nameof(StatusText), nameof(DetailText), nameof(PercentText), nameof(IsIndeterminate), nameof(Percent), nameof(Fraction));
+            nameof(StatusText), nameof(PercentText), nameof(IsIndeterminate), nameof(Percent), nameof(Fraction));
         return true;
     }
 
     private void NotifyProgress() =>
         Notify(nameof(Fraction), nameof(Percent), nameof(CurrentItem), nameof(BytesPerSecond), nameof(Remaining),
-            nameof(StatusText), nameof(DetailText), nameof(PercentText), nameof(IsIndeterminate));
+            nameof(StatusText), nameof(PercentText), nameof(IsIndeterminate));
 
     private void Notify(params string[] names)
     {

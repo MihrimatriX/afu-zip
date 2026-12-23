@@ -12,7 +12,7 @@ public enum ExtractScope
     Selection,
 }
 
-/// <summary>Durum çubuğu yok: hatalar ve biten işler pencerenin altında kısa bir bildirimle gösterilir.</summary>
+/// <summary>Pencerenin altında kısa süre görünen bildirimin türü: hata, uyarı, biten iş.</summary>
 public enum NoticeKind
 {
     Info,
@@ -41,6 +41,12 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     private SortColumn _sort = SortColumn.Name;
     private bool _descending;
     private IReadOnlyList<EntryItem> _selection = [];
+    private IReadOnlyList<EntryItem> _items = [];
+    private FolderRow? _selectedFolder;
+    private IReadOnlyCollection<string>? _expandedBeforeReload;
+
+    private readonly record struct Place(int Level, string Folder);
+    private readonly Stack<Place> _back = [], _forward = [];
 
     private string _archiveInfo = "";
     private string _summary = "";
@@ -52,9 +58,29 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     public string ArchivePath { get; private set; } = "";
     public string Title => Path.GetFileName(ArchivePath);
 
-    public ObservableCollection<EntryItem> Items { get; } = [];
+    /// <summary>Listedeki satırlar. Klasör değişince liste bütünüyle değişir: on binlerce dosyada tek tek eklemekten çok daha hızlı.</summary>
+    public IReadOnlyList<EntryItem> Items
+    {
+        get => _items;
+        private set
+        {
+            if (!SetProperty(ref _items, value))
+                return;
+            OnPropertyChanged(nameof(IsListEmpty));
+            OnPropertyChanged(nameof(EmptyText));
+        }
+    }
+
     public ObservableCollection<BreadcrumbSegment> Breadcrumb { get; } = [];
-    public ObservableCollection<FolderNodeViewModel> FolderRoots { get; } = [];
+
+    /// <summary>Klasör ağacının görünen satırları.</summary>
+    public ObservableCollection<FolderRow>? Folders => HasArchive ? Current.Outline.Rows : null;
+
+    /// <summary>Ağaçta seçili satır: her zaman listede açık olan klasör.</summary>
+    public FolderRow? SelectedFolder { get => _selectedFolder; private set => SetProperty(ref _selectedFolder, value); }
+
+    /// <summary>Üst klasöre ya da geriye gidilince, içinden çıkılan klasör listede seçilsin (Explorer gibi).</summary>
+    public event Action<EntryItem>? ItemRevealed;
 
     public string ArchiveInfo { get => _archiveInfo; private set => SetProperty(ref _archiveInfo, value); }
 
@@ -100,6 +126,8 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     /// <summary>Liste boşken ortada gösterilen açıklama (boş klasör ya da sonuçsuz arama).</summary>
     public bool IsListEmpty => HasArchive && Items.Count == 0;
     public string EmptyText => IsSearching ? $"\"{_searchText.Trim()}\" bulunamadı" : "Bu klasör boş";
+    public bool CanGoBack => _back.Count > 0 || (HasArchive && IsSearching);
+    public bool CanGoForward => _forward.Count > 0;
     public bool CanGoUp => _levels.Count > 1 || (_levels.Count == 1 && Current.Folder.Length > 0);
     public bool HasSelection => _selection.Count > 0;
 
@@ -112,11 +140,12 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     };
 
     public string NameHeader => Header("Ad", SortColumn.Name);
+    public string TypeHeader => Header("Tür", SortColumn.Type);
     public string SizeHeader => Header("Boyut", SortColumn.Size);
     public string PackedHeader => Header("Sıkıştırılmış", SortColumn.PackedSize);
     public string RatioHeader => Header("Oran", SortColumn.Ratio);
     public string MethodHeader => Header("Yöntem", SortColumn.Method);
-    public string ModifiedHeader => Header("Değiştirilme", SortColumn.Modified);
+    public string ModifiedHeader => Header("Değiştirme tarihi", SortColumn.Modified);
 
     private Level Current => _levels[^1];
 
@@ -132,10 +161,26 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
 
     // --- Gezinme ---------------------------------------------------------------------------------
 
+    /// <summary>Kullanıcı bir klasöre gitti (liste, ağaç, adres çubuğu); "Geri" bulunduğu yere döner.</summary>
     public void Navigate(string folder)
     {
-        if (_levels.Count == 0)
+        if (!HasArchive || (folder == Current.Folder && !IsSearching))
             return;
+        var from = Current.Folder;
+        if (folder != from)
+            Remember();
+        Show(folder, from);
+    }
+
+    private void Remember()
+    {
+        _back.Push(new(_levels.Count, Current.Folder));
+        _forward.Clear();
+    }
+
+    /// <param name="reveal">Listede seçilecek öğe: içinden çıkılan klasör ya da iç arşiv.</param>
+    private void Show(string folder, string? reveal = null)
+    {
         if (!Current.Tree.FolderExists(folder))
             folder = "";
 
@@ -148,31 +193,94 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         }
         RefreshItems();
         RebuildBreadcrumb();
-        OnPropertyChanged(nameof(CanGoUp));
-        OnPropertyChanged(nameof(IsSearching));
+        SelectedFolder = Current.Outline.Reveal(folder);
+        NotifyPlace();
+
+        var prefix = folder.Length == 0 ? "" : folder + "/";
+        if (reveal is { Length: > 0 } && reveal.Length > prefix.Length && reveal.StartsWith(prefix, StringComparison.Ordinal) &&
+            Items.FirstOrDefault(i => reveal == i.Path || (i.IsFolder && reveal.StartsWith(i.Path + "/", StringComparison.Ordinal))) is { } item)
+            ItemRevealed?.Invoke(item);
+    }
+
+    private void NotifyPlace()
+    {
+        foreach (var name in new[] { nameof(CanGoBack), nameof(CanGoForward), nameof(CanGoUp), nameof(IsSearching) })
+            OnPropertyChanged(name);
     }
 
     public async Task NavigateToSegmentAsync(BreadcrumbSegment segment)
     {
+        if (_levels.Count - 1 == segment.Level)
+        {
+            Navigate(segment.Folder);
+            return;
+        }
+        string? inner = null;
         while (_levels.Count - 1 > segment.Level)
-            await PopLevelAsync();
-        Navigate(segment.Folder);
+            inner = await PopLevelAsync();
+        Show(segment.Folder, inner);
     }
 
     public async Task GoUpAsync()
     {
-        if (_levels.Count == 0)
+        if (!HasArchive)
             return;
         if (Current.Folder.Length > 0)
-        {
             Navigate(ArchiveTree.Parent(Current.Folder));
-        }
         else if (_levels.Count > 1)
+            await NavigateToSegmentAsync(new("", _levels.Count - 2, _levels[^2].Folder));
+    }
+
+    /// <summary>Aramadayken önce aramadan çıkar, sonra gezilen yerlere sırayla döner.</summary>
+    public async Task GoBackAsync()
+    {
+        if (HasArchive && IsSearching)
+            Show(Current.Folder);
+        else
+            await StepAsync(_back, _forward);
+    }
+
+    public Task GoForwardAsync() => StepAsync(_forward, _back);
+
+    private async Task StepAsync(Stack<Place> from, Stack<Place> to)
+    {
+        if (!HasArchive || !from.TryPop(out var place))
+            return;
+        var reveal = Current.Folder;
+        to.Push(new(_levels.Count, Current.Folder));
+        while (_levels.Count > place.Level)
+            reveal = await PopLevelAsync();
+        Show(place.Folder, reveal);
+    }
+
+    /// <summary>Kapanan iç arşive geri dönülemez: oradaki yerler geçmişten silinir.</summary>
+    private void ForgetClosedLevels()
+    {
+        foreach (var stack in new[] { _back, _forward })
         {
-            await PopLevelAsync();
-            Navigate(Current.Folder);
+            var kept = stack.Where(p => p.Level <= _levels.Count).Reverse().ToList();
+            stack.Clear();
+            foreach (var place in kept)
+                stack.Push(place);
         }
     }
+
+    public void ToggleFolder(FolderRow row)
+    {
+        if (!HasArchive)
+            return;
+        if (!row.IsExpanded)
+        {
+            Current.Outline.Expand(row);
+            return;
+        }
+        // Açık klasör kapatılanın içindeyse ağaçta görünmez kalmasın: kapatılan klasöre geçilir (Explorer gibi).
+        if (Current.Folder.Length > row.Path.Length && (row.Path.Length == 0 || Current.Folder.StartsWith(row.Path + "/", StringComparison.Ordinal)))
+            Navigate(row.Path);
+        Current.Outline.Collapse(row);
+    }
+
+    public FolderRow? ParentOf(FolderRow row) => HasArchive ? Current.Outline.ParentOf(row) : null;
 
     public void SortBy(SortColumn column)
     {
@@ -191,7 +299,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         else
             RefreshItems();
 
-        foreach (var name in new[] { nameof(NameHeader), nameof(SizeHeader), nameof(PackedHeader), nameof(RatioHeader), nameof(MethodHeader), nameof(ModifiedHeader) })
+        foreach (var name in new[] { nameof(NameHeader), nameof(TypeHeader), nameof(SizeHeader), nameof(PackedHeader), nameof(RatioHeader), nameof(MethodHeader), nameof(ModifiedHeader) })
             OnPropertyChanged(name);
     }
 
@@ -219,7 +327,8 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         try
         {
             var inner = await passwords.RetryAsync(() => opener.OpenNestedAsync(Current.Reader, entry.Index, OpenOptions));
-            Push(inner, entry.Name);
+            Remember();
+            Push(inner, entry.Name, entry.Path);
         }
         catch (ArchivePasswordException ex)
         {
@@ -417,20 +526,20 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     }
     public bool CanRename => CanEdit && _selection.Count == 1;
 
-    public ArchiveTask DeleteSelection()
+    public ShellJob DeleteSelection()
     {
         var paths = _selection.Select(s => s.Path).ToList();
         return Edit($"Silme: {paths.Count:N0} öğe", new ArchiveUpdate { Delete = paths },
             $"{paths.Count:N0} öğe arşivden silindi.");
     }
 
-    public ArchiveTask Rename(EntryItem item, string newName) =>
+    public ShellJob Rename(EntryItem item, string newName) =>
         Edit($"Yeniden adlandırma: {item.Item.Name}",
             new ArchiveUpdate { Rename = new Dictionary<string, string> { [item.Path] = newName } },
             $"Yeni adı: {newName}");
 
     /// <summary>Diskten dosya veya klasörleri o anki klasöre ekler; aynı adlı dosyalarda ne yapılacağı <paramref name="onConflict"/>.</summary>
-    public ArchiveTask Add(IReadOnlyList<string> paths, ConflictPolicy onConflict = ConflictPolicy.Replace)
+    public ShellJob Add(IReadOnlyList<string> paths, ConflictPolicy onConflict = ConflictPolicy.Replace)
     {
         var folder = Current.Folder;
         var where = folder.Length == 0 ? "arşive" : $"{folder} klasörüne";
@@ -443,19 +552,20 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     /// Değişiklik geçici dosyaya yazılır; bittiğinde sekmenin okuyucuları kapatılır, yeni arşiv eskisinin yerine
     /// konur ve aynı klasörde yeniden açılır. Yazma yarıda kalırsa eski arşiv hiç değişmez.
     /// </summary>
-    private ArchiveTask Edit(string title, ArchiveUpdate update, string done)
+    private ShellJob Edit(string title, ArchiveUpdate update, string done)
     {
         var ui = SynchronizationContext.Current ?? throw new InvalidOperationException("Düzenleme UI thread'inden başlatılmalı.");
         var engine = opener.Router.Resolve(Current.Reader.Format, Capability.Update);
         var path = ArchivePath;
 
-        return Track(tasks.Enqueue(title, async (progress, ct) =>
+        var task = Track(tasks.Enqueue(title, async (progress, ct) =>
         {
             using var pending = await passwords.RetryAsync(() => engine.PrepareUpdateAsync(path, update, OpenOptions, progress, ct));
             var folder = "";
             await OnUiAsync(ui, async () =>
             {
                 folder = _levels.Count > 0 ? Current.Folder : "";
+                _expandedBeforeReload = _levels.Count > 0 ? Current.Outline.Expanded : null;
                 await CloseLevelsAsync();
             }, ct);
             try
@@ -470,6 +580,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
             }
             return done;
         }, ArchiveTaskKind.Edit));
+        return new ShellJob { Task = task, Subject = Title, Verb = "güncellendi", Notify = false };
     }
 
     private async Task CloseLevelsAsync()
@@ -483,9 +594,9 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         {
             // Biri kapanırken hata verse de sekme "arşiv yok" durumuna tutarlı geçer.
             _levels.Clear();
-            Items.Clear();
+            Items = [];
             Breadcrumb.Clear();
-            FolderRoots.Clear();
+            SelectedFolder = null;
             _selection = [];
             NotifyEditState();
         }
@@ -498,7 +609,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         try
         {
             await LoadAsync(ArchivePath);
-            Navigate(folder);
+            Show(folder);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -509,7 +620,8 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     private void NotifyEditState()
     {
         OnPropertyChanged(nameof(HasArchive));
-        OnPropertyChanged(nameof(CanGoUp));
+        OnPropertyChanged(nameof(Folders));
+        NotifyPlace();
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(CanRename));
@@ -610,25 +722,27 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     }
 
     /// <summary>Değişen dosyalar arşivdeki yerlerine (aynı klasör, aynı ad) yazılır.</summary>
-    public void ApplyExternalEdits()
+    public IReadOnlyList<ShellJob> ApplyExternalEdits()
     {
         if (!CanEdit)
         {
             Report("Arşiv şu an düzenlenemiyor (başka bir değişiklik sürüyor olabilir); biraz sonra tekrar deneyin.", NoticeKind.Warning);
-            return;
+            return [];
         }
+        var jobs = new List<ShellJob>();
         var pending = _edits.Where(e => e.IsPending).ToList();
         foreach (var group in pending.GroupBy(e => ArchiveTree.Parent(e.EntryPath)))
         {
             var files = group.Select(e => e.FilePath).ToList();
             var names = string.Join(", ", group.Select(e => Path.GetFileName(e.EntryPath)));
-            Edit($"Güncelleme: {names}",
+            jobs.Add(Edit($"Güncelleme: {names}",
                 new ArchiveUpdate { Add = files, AddToFolder = group.Key, OnConflict = ConflictPolicy.Replace },
-                $"{names} arşivde güncellendi.");
+                $"{names} arşivde güncellendi."));
         }
         foreach (var edit in pending)
             edit.Accept();
         NotifyEdits();
+        return jobs;
     }
 
     public void DismissExternalEdits()
@@ -700,7 +814,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     {
         _searchCts?.Cancel();
         var cts = _searchCts = new CancellationTokenSource();
-        OnPropertyChanged(nameof(IsSearching));
+        NotifyPlace();
         if (!HasArchive)
             return;
 
@@ -714,16 +828,13 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         try
         {
             await Task.Delay(200, cts.Token); // yazarken her tuşta aramayalım
-            var tree = Current.Tree;
-            var results = await Task.Run(() => tree.Search(query), cts.Token);
+            var (tree, sort, descending) = (Current.Tree, _sort, _descending);
+            var results = await Task.Run(() => tree.Search(query, sort, descending), cts.Token);
             if (cts.IsCancellationRequested)
                 return;
 
-            Items.Clear();
-            foreach (var item in results)
-                Items.Add(new EntryItem(item, showFullPath: true));
+            Items = results.Select(item => new EntryItem(item, showFullPath: true)).ToList();
             Status = results.Count == 0 ? $"\"{query}\" bulunamadı." : $"\"{query}\": {results.Count:N0} sonuç";
-            NotifyListState();
         }
         catch (OperationCanceledException)
         {
@@ -732,47 +843,40 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
 
     // --- Yardımcılar -----------------------------------------------------------------------------
 
-    private void Push(IArchiveReader reader, string label)
+    /// <param name="entryPath">İç arşivin, içinden açıldığı arşivdeki yolu.</param>
+    private void Push(IArchiveReader reader, string label, string? entryPath = null)
     {
-        _levels.Add(new Level(reader, label));
+        _levels.Add(new Level(reader, label, entryPath, _expandedBeforeReload));
+        _expandedBeforeReload = null;
         NotifyEditState();
         ArchiveInfo = DescribeArchive(reader);
         Summary = Summarize(reader);
         Warning = reader.Warnings.FirstOrDefault() ?? "";
-        RebuildFolderTree();
-        Navigate("");
+        Show("");
     }
 
-    private async Task PopLevelAsync()
+    /// <returns>Kapanan iç arşivin, üstteki arşivdeki yolu.</returns>
+    private async Task<string?> PopLevelAsync()
     {
         var top = _levels[^1];
         _levels.RemoveAt(_levels.Count - 1);
+        ForgetClosedLevels();
         await top.Reader.DisposeAsync();
         NotifyEditState();
         ArchiveInfo = DescribeArchive(Current.Reader);
         Summary = Summarize(Current.Reader);
         Warning = Current.Reader.Warnings.FirstOrDefault() ?? "";
-        RebuildFolderTree();
+        return top.EntryPath;
     }
 
     private void RefreshItems()
     {
-        Items.Clear();
-        if (!HasArchive)
-            return; // düzenleme sırasında arşiv kısa süre kapalı
-        foreach (var item in Current.Tree.Children(Current.Folder, _sort, _descending))
-            Items.Add(new EntryItem(item));
+        // Düzenleme sırasında arşiv kısa süre kapalı olabilir.
+        Items = HasArchive ? Current.Tree.Children(Current.Folder, _sort, _descending).Select(item => new EntryItem(item)).ToList() : [];
         _selection = [];
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(ExtractLabel));
         UpdateSelectionStatus();
-        NotifyListState();
-    }
-
-    private void NotifyListState()
-    {
-        OnPropertyChanged(nameof(IsListEmpty));
-        OnPropertyChanged(nameof(EmptyText));
     }
 
     private void RebuildBreadcrumb()
@@ -792,12 +896,6 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
                 Breadcrumb.Add(new BreadcrumbSegment(segment, level, path));
             }
         }
-    }
-
-    private void RebuildFolderTree()
-    {
-        FolderRoots.Clear();
-        FolderRoots.Add(new FolderNodeViewModel(Current.Tree.Root, Current.Label, expanded: true));
     }
 
     private void UpdateSelectionStatus()
@@ -833,13 +931,14 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         var total = files.Sum(f => f.Size);
         var parts = new List<string> { $"{files.Count:N0} dosya", ByteSize.Format(total) };
         if (ArchiveSize(reader) is { } size && total > 0)
-            parts.Add($"arşivde {ByteSize.Format(size)} (%{100.0 * size / total:0})");
+            // Çok küçük dosyalarda arşiv içerikten büyük olabilir; "%4386" bir şey anlatmaz.
+            parts.Add($"arşivde {ByteSize.Format(size)}" + (size < total ? $" (%{100.0 * size / total:0})" : ""));
         if (files.Any(f => f.IsEncrypted))
             parts.Add("parolalı");
         return string.Join("  ·  ", parts);
     }
 
-    /// <summary>⋯ menüsündeki "Arşiv bilgisi": teknik ayrıntıların tek yeri.</summary>
+    /// <summary>"Arşiv bilgisi" düğmesi: teknik ayrıntıların tek yeri.</summary>
     private static string DescribeArchive(IArchiveReader reader)
     {
         var files = reader.Entries.Where(e => !e.IsDirectory).ToList();
@@ -882,11 +981,22 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         _levels.Clear();
     }
 
-    private sealed class Level(IArchiveReader reader, string label)
+    private sealed class Level
     {
-        public IArchiveReader Reader { get; } = reader;
-        public ArchiveTree Tree { get; } = new(reader.Entries);
-        public string Label { get; } = label;
+        public Level(IArchiveReader reader, string label, string? entryPath, IReadOnlyCollection<string>? expanded)
+        {
+            Reader = reader;
+            Label = label;
+            EntryPath = entryPath;
+            Tree = new(reader.Entries) { TypeNameOf = FileIcons.TypeOf };
+            Outline = new(Tree.Root, label, expanded);
+        }
+
+        public IArchiveReader Reader { get; }
+        public ArchiveTree Tree { get; }
+        public FolderOutline Outline { get; }
+        public string Label { get; }
+        public string? EntryPath { get; }
         public string Folder { get; set; } = "";
     }
 }

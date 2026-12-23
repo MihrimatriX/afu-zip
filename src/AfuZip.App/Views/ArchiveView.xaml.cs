@@ -4,6 +4,7 @@ using AfuZip.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -19,10 +20,11 @@ public sealed partial class ArchiveView : UserControl
 
     private const double MinTreeWidth = 140;
     private const double MaxTreeWidth = 480;
+    private const double MinListWidth = 420; // liste bundan dar kalacaksa ağaç gizlenir
 
     private readonly Func<nint> _windowHandle;
     private bool _closed;
-    private readonly MenuFlyout _entryMenu;
+    private readonly MenuFlyout _entryMenu, _emptyMenu;
     private MenuFlyoutItem _openItem = null!, _renameItem = null!, _deleteItem = null!;
 
     public ArchiveView(ArchiveTabViewModel viewModel, Func<nint> windowHandle)
@@ -32,8 +34,13 @@ public sealed partial class ArchiveView : UserControl
         InitializeComponent();
 
         _entryMenu = BuildEntryMenu();
+        _emptyMenu = BuildEmptyMenu();
+        BuildColumns();
         TreeSplitter.Dragged += OnTreeSplitterDragged;
         TreeSplitter.DragCompleted += () => SettingsStore.Update(x => x.TreeWidth = TreeColumn.Width.Value, notify: false);
+        viewModel.ItemRevealed += OnItemRevealed;
+        // Farenin yan düğmeleri: geri ve ileri (liste satırları olayı "işlendi" saysa da).
+        AddHandler(PointerPressedEvent, new PointerEventHandler(OnAnyPointerPressed), handledEventsToo: true);
 
         SettingsStore.Changed += ApplyLayout;
         // Gizli sekmedeyken başka sekmede değişen ağaç genişliği, sekmeye dönünce uygulanır.
@@ -52,13 +59,14 @@ public sealed partial class ArchiveView : UserControl
             return;
         _closed = true;
         SettingsStore.Changed -= ApplyLayout;
+        ViewModel.ItemRevealed -= OnItemRevealed;
     }
 
     public ArchiveTabViewModel ViewModel { get; }
 
     // --- Çıkarma ve test -------------------------------------------------------------------------
 
-    /// <summary>Uzun işler (çıkarma, test, ekleme) ilerleme penceresinde görünür; silme/yeniden adlandırma anlıktır, açmaz.</summary>
+    /// <summary>Uzun süren her iş ilerleme penceresinde görünür; hemen bitenler pencere açmaz (<see cref="App.ShowJob"/>).</summary>
     private static void Show(ShellJob? job)
     {
         if (job is not null)
@@ -108,14 +116,105 @@ public sealed partial class ArchiveView : UserControl
     private async void OnBreadcrumbClicked(BreadcrumbBar sender, BreadcrumbBarItemClickedEventArgs args)
     {
         if (args.Item is BreadcrumbSegment segment)
-            await ViewModel.NavigateToSegmentAsync(segment);
+            await GoAsync(ViewModel.NavigateToSegmentAsync(segment));
     }
 
-    private void OnFolderInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
+    private async void OnBack(object sender, RoutedEventArgs e) => await GoAsync(ViewModel.GoBackAsync());
+
+    private async void OnForward(object sender, RoutedEventArgs e) => await GoAsync(ViewModel.GoForwardAsync());
+
+    private async void OnUp(object sender, RoutedEventArgs e) => await GoAsync(ViewModel.GoUpAsync());
+
+    /// <summary>Gidilen yerde odak listededir: basılan düğme kapanınca odak arama kutusuna kaçmasın, ok tuşları çalışsın.</summary>
+    private async Task GoAsync(Task navigation)
     {
-        if (args.InvokedItem is FolderNodeViewModel node)
-            ViewModel.Navigate(node.Path);
+        await navigation;
+        FocusList();
     }
+
+    private async void OnAnyPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var buttons = e.GetCurrentPoint(this).Properties;
+        if (buttons.IsXButton1Pressed)
+            await GoAsync(ViewModel.GoBackAsync());
+        else if (buttons.IsXButton2Pressed)
+            await GoAsync(ViewModel.GoForwardAsync());
+    }
+
+    /// <summary>Geri ya da yukarı gidilince içinden çıkılan klasör seçilir ve görünür.</summary>
+    private void OnItemRevealed(EntryItem item)
+    {
+        EntriesList.SelectedItem = item;
+        EntriesList.ScrollIntoView(item);
+    }
+
+    // --- Klasör ağacı ----------------------------------------------------------------------------
+
+    /// <summary>Satırın oku: açıkken aşağı, kapalıyken sağa bakar.</summary>
+    public static string Chevron(bool isExpanded) => isExpanded ? "\uE70D" : "\uE76C";
+
+    private void OnFolderSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (FolderList.SelectedItem is not FolderRow row)
+            return;
+        ViewModel.Navigate(row.Path);
+        FolderList.ScrollIntoView(row);
+    }
+
+    private void OnToggleFolder(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is FolderRow row)
+            ViewModel.ToggleFolder(row);
+    }
+
+    private void OnFolderDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        // Oka art arda basmak da "çift tıklama" sayılır; o düğmenin kendi işidir.
+        if (e.OriginalSource is FrameworkElement { DataContext: FolderRow row } source && FindParent<Button>(source) is null)
+            ViewModel.ToggleFolder(row);
+    }
+
+    /// <summary>Explorer ağacındaki gibi: Sağ açar ya da ilk alt klasöre iner, Sol kapatır ya da üst klasöre çıkar.</summary>
+    private void OnFolderKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (FolderList.SelectedItem is not FolderRow row)
+            return;
+        switch (e.Key)
+        {
+            case VirtualKey.Right:
+                e.Handled = true;
+                if (!row.IsExpanded)
+                    ViewModel.ToggleFolder(row);
+                else
+                    SelectFolder(FolderList.Items.OfType<FolderRow>().SkipWhile(r => r != row).Skip(1).FirstOrDefault());
+                break;
+            case VirtualKey.Left:
+                e.Handled = true;
+                if (row.IsExpanded)
+                    ViewModel.ToggleFolder(row);
+                else
+                    SelectFolder(ViewModel.ParentOf(row));
+                break;
+        }
+    }
+
+    private void SelectFolder(FolderRow? row)
+    {
+        if (row is null)
+            return;
+        FolderList.SelectedItem = row;
+        FolderList.ScrollIntoView(row);
+        (FolderList.ContainerFromItem(row) as Control)?.Focus(FocusState.Keyboard);
+    }
+
+    private static T? FindParent<T>(DependencyObject? element) where T : DependencyObject
+    {
+        while (element is not null and not T)
+            element = VisualTreeHelper.GetParent(element);
+        return element as T;
+    }
+
+    // --- Liste -----------------------------------------------------------------------------------
 
     private void OnSortClick(object sender, RoutedEventArgs e)
     {
@@ -128,8 +227,66 @@ public sealed partial class ArchiveView : UserControl
 
     private async void OnItemDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (EntriesList.SelectedItem is EntryItem item)
-            await ViewModel.ActivateAsync(item);
+        // Boş yere ya da kaydırma çubuğuna çift tıklamak seçili öğeyi açmasın.
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is EntryItem item)
+            await OpenAsync(item);
+    }
+
+    private async Task OpenAsync(EntryItem item)
+    {
+        await ViewModel.ActivateAsync(item);
+        // Liste değişince odak kaybolur; ok tuşlarıyla gezmeye devam edilebilsin.
+        if (item.IsFolder || item.IsArchive)
+            FocusList();
+    }
+
+    private void FocusList()
+    {
+        EntriesList.UpdateLayout(); // yeni listenin satırları ölçülmeden odaklanamaz
+        if (EntriesList.SelectedItem is { } selected && EntriesList.ContainerFromItem(selected) is Control container)
+            container.Focus(FocusState.Programmatic);
+        else
+            EntriesList.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Boş yere tıklamak seçimi kaldırır.</summary>
+    private void OnListTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (FindParent<ListViewItem>(e.OriginalSource as DependencyObject) is null)
+            EntriesList.SelectedItem = null;
+    }
+
+    private string _typed = "";
+    private long _typedAt;
+
+    /// <summary>Harf yazınca o harflerle başlayan öğeye gider; aynı harfe basmayı sürdürmek sıradakine geçer.</summary>
+    private void OnListCharacter(UIElement sender, CharacterReceivedRoutedEventArgs e)
+    {
+        var now = Environment.TickCount64;
+        if (now - _typedAt > 1000)
+            _typed = "";
+        if (char.IsControl(e.Character) || (e.Character == ' ' && _typed.Length == 0) || ViewModel.Items.Count == 0)
+            return;
+        _typedAt = now;
+        _typed += e.Character;
+        e.Handled = true;
+
+        var items = ViewModel.Items;
+        var cycling = _typed.Distinct().Count() == 1;
+        var prefix = cycling ? _typed[..1] : _typed;
+        var start = EntriesList.SelectedIndex;
+        if (cycling || start < 0)
+            start++;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[(start + i) % items.Count];
+            if (!item.Item.Name.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
+                continue;
+            EntriesList.SelectedItem = item;
+            EntriesList.ScrollIntoView(item);
+            FocusList();
+            return;
+        }
     }
 
     private async void OnListKeyDown(object sender, KeyRoutedEventArgs e)
@@ -138,11 +295,11 @@ public sealed partial class ArchiveView : UserControl
         {
             case VirtualKey.Enter when EntriesList.SelectedItem is EntryItem item:
                 e.Handled = true;
-                await ViewModel.ActivateAsync(item);
+                await OpenAsync(item);
                 break;
             case VirtualKey.Back:
                 e.Handled = true;
-                await ViewModel.GoUpAsync();
+                await GoAsync(ViewModel.GoUpAsync());
                 break;
             // Del ve F2 yalnızca liste odaktayken: arama kutusunda Del metni silmeli, dosyayı değil.
             case VirtualKey.Delete when ViewModel.CanDelete:
@@ -164,7 +321,7 @@ public sealed partial class ArchiveView : UserControl
         _openItem = Item("Aç", "Enter", async (_, _) =>
         {
             if (EntriesList.SelectedItem is EntryItem item)
-                await ViewModel.ActivateAsync(item);
+                await OpenAsync(item);
         });
         menu.Items.Add(_openItem);
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -174,36 +331,66 @@ public sealed partial class ArchiveView : UserControl
         menu.Items.Add(_renameItem = Item("Yeniden adlandır", "F2", OnRename));
         menu.Items.Add(_deleteItem = Item("Sil", "Del", OnDelete));
         return menu;
+    }
 
-        static MenuFlyoutItem Item(string text, string? shortcut, RoutedEventHandler click)
+    /// <summary>Listede boş yere sağ tıklayınca: arşivin bütünüyle ilgili işler.</summary>
+    private MenuFlyout BuildEmptyMenu()
+    {
+        var menu = new MenuFlyout();
+        menu.Items.Add(Item("Tümünü buraya çıkar", "Ctrl+E", OnExtractAllHere));
+        menu.Items.Add(Item("Tümünü başka klasöre çıkar…", null, OnExtractAllTo));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item("Dosya ekle…", null, OnAddFiles));
+        menu.Items.Add(Item("Klasör ekle…", null, OnAddFolder));
+        menu.Opening += (_, _) =>
         {
-            var item = new MenuFlyoutItem { Text = text };
-            if (shortcut is not null)
-                item.KeyboardAcceleratorTextOverride = shortcut;
-            item.Click += click;
-            return item;
-        }
+            foreach (var item in menu.Items.Skip(3))
+                item.IsEnabled = ViewModel.CanEdit;
+        };
+        return menu;
+    }
+
+    private static MenuFlyoutItem Item(string text, string? shortcut, RoutedEventHandler click)
+    {
+        var item = new MenuFlyoutItem { Text = text };
+        if (shortcut is not null)
+            item.KeyboardAcceleratorTextOverride = shortcut;
+        item.Click += click;
+        return item;
     }
 
     /// <summary>Sağ tıklanan öğe seçili değilse önce o seçilir (Gezgin gibi), sonra menü açılır.</summary>
     private void OnListContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        if ((args.OriginalSource as FrameworkElement)?.DataContext is EntryItem item && !EntriesList.SelectedItems.Contains(item))
-            EntriesList.SelectedItem = item;
-        if (EntriesList.SelectedItems.Count == 0)
+        if (!ViewModel.HasArchive)
             return;
-
         args.Handled = true;
+        var hasPoint = args.TryGetPosition(EntriesList, out var point);
+        if (FindParent<ListViewItem>(args.OriginalSource as DependencyObject) is { } container)
+        {
+            if (EntriesList.ItemFromContainer(container) is EntryItem item && !EntriesList.SelectedItems.Contains(item))
+                EntriesList.SelectedItem = item;
+        }
+        else if (hasPoint)
+        {
+            EntriesList.SelectedItem = null;
+        }
+        if (EntriesList.SelectedItems.Count == 0)
+        {
+            _emptyMenu.ShowAt(EntriesList, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+            return;
+        }
+
         _openItem.IsEnabled = EntriesList.SelectedItems.Count == 1;
         _renameItem.IsEnabled = ViewModel.CanEdit && EntriesList.SelectedItems.Count == 1;
         _deleteItem.IsEnabled = ViewModel.CanEdit;
-        if (args.TryGetPosition(EntriesList, out var point))
+        if (hasPoint)
             _entryMenu.ShowAt(EntriesList, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
-        else if (EntriesList.ContainerFromItem(EntriesList.SelectedItem) is FrameworkElement container)
-            // Klavyeden (Shift+F10, menü tuşu): satırın sol altında, Gezgin gibi.
-            _entryMenu.ShowAt(container, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+        else if (EntriesList.ContainerFromItem(EntriesList.SelectedItem) is FrameworkElement row)
+            // Klavyeden (Shift+F10, menü tuşu): satırın sol altında, Explorer gibi.
+            _entryMenu.ShowAt(row, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
             {
-                Position = new Windows.Foundation.Point(40, container.ActualHeight),
+                Position = new Windows.Foundation.Point(40, row.ActualHeight),
             });
     }
 
@@ -270,7 +457,7 @@ public sealed partial class ArchiveView : UserControl
                 return;
         }
 
-        Show(new ShellJob { Task = ViewModel.Add(paths, policy), Subject = ViewModel.Title, Verb = "güncellendi", Notify = false });
+        Show(ViewModel.Add(paths, policy));
     }
 
     private async void OnDelete(object sender, RoutedEventArgs e) => await ConfirmDeleteAsync();
@@ -298,7 +485,7 @@ public sealed partial class ArchiveView : UserControl
             DefaultButton = ContentDialogButton.Close,
         };
         if (await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary)
-            ViewModel.DeleteSelection();
+            Show(ViewModel.DeleteSelection());
     }
 
     private async Task PromptRenameAsync(EntryItem item)
@@ -326,7 +513,7 @@ public sealed partial class ArchiveView : UserControl
         dialog.IsPrimaryButtonEnabled = false;
 
         if (await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary)
-            ViewModel.Rename(item, box.Text.Trim());
+            Show(ViewModel.Rename(item, box.Text.Trim()));
     }
 
     // --- Dışarı sürükleme ve dışarıda düzenleme ---------------------------------------------------
@@ -371,7 +558,11 @@ public sealed partial class ArchiveView : UserControl
         });
     }
 
-    private void OnApplyExternalEdits(object sender, RoutedEventArgs e) => ViewModel.ApplyExternalEdits();
+    private void OnApplyExternalEdits(object sender, RoutedEventArgs e)
+    {
+        foreach (var job in ViewModel.ApplyExternalEdits())
+            Show(job);
+    }
 
     private void OnDismissExternalEdits(InfoBar sender, object args) => ViewModel.DismissExternalEdits();
 
@@ -405,59 +596,133 @@ public sealed partial class ArchiveView : UserControl
             await AddWithConfirmationAsync(paths);
     }
 
-    // --- Yerleşim: klasör ağacı, satır yüksekliği, sütunlar --------------------------------------
+    // --- Yerleşim: klasör ağacı ve sütunlar --------------------------------------------------------
 
     private void ApplyLayout()
     {
         if (_closed)
             return;
-        var settings = SettingsStore.Current;
-
-        var tree = settings.ShowFolderTree;
-        TreeColumn.Width = new GridLength(tree ? Math.Clamp(settings.TreeWidth, MinTreeWidth, MaxTreeWidth) : 0);
-        FolderTree.Visibility = TreeSplitter.Visibility = tree ? Visibility.Visible : Visibility.Collapsed;
-
-        var rowStyle = (Style)Application.Current.Resources[settings.CompactRows ? "CompactRowStyle" : "ComfortRowStyle"];
-        if (!ReferenceEquals(EntriesList.ItemContainerStyle, rowStyle))
-            EntriesList.ItemContainerStyle = rowStyle;
-
+        LayOutTree();
         UpdateColumns(ListPane.ActualWidth);
     }
 
-    // --- Sütunlar: dar listede öncelik sırasıyla gizlenir ------------------------------------------
+    /// <summary>Dar pencerede ağaç gizlenir, liste okunur kalır.</summary>
+    private void LayOutTree()
+    {
+        var settings = SettingsStore.Current;
+        var width = Math.Clamp(settings.TreeWidth, MinTreeWidth, MaxTreeWidth);
+        var total = Root.ActualWidth;
+        var visible = settings.ShowFolderTree && (total <= 0 || total - width >= MinListWidth);
+        TreeColumn.Width = new GridLength(visible ? width : 0);
+        FolderList.Visibility = TreeSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        SearchColumn.Width = new GridLength(total is > 0 and < 760 ? 160 : 240);
+    }
 
-    // Boyut, sıkıştırılmış, oran, yöntem, değiştirilme (kenar boşluğu dahil genişlikler).
-    private static readonly double[] FullColumnWidths = [96, 96, 64, 132, 140];
-    // Yer daraldıkça kalanlar: önce boyut, sonra tarih, oran, yöntem; sıkıştırılmış boyut ilk gizlenen.
-    private static readonly int[] ColumnPriority = [0, 4, 2, 3, 1];
+    private void OnBodySizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width != e.PreviousSize.Width)
+            LayOutTree();
+    }
+
+    private void OnTreeSplitterDragged(double delta) => TreeColumn.Width = new GridLength(
+        Math.Clamp(TreeColumn.Width.Value + delta, MinTreeWidth, Math.Clamp(Root.ActualWidth - MinListWidth, MinTreeWidth, MaxTreeWidth)));
+
+    /// <param name="Rank">Yer daraldıkça büyük olan önce gizlenir.</param>
+    private sealed record ListColumn(string Name, string Label, double Width, double MinWidth, int Rank,
+        Func<AppSettings, bool> IsOn, Action<AppSettings, bool>? Set = null);
+
+    // Explorer'daki sıra. Ad her zaman vardır ve kalan yeri kaplar; Grid sütunu = sıra + 1.
+    private static readonly ListColumn[] Columns =
+    [
+        new("Modified", "Değiştirme tarihi", 140, 80, 1, s => s.ShowModifiedColumn, (s, on) => s.ShowModifiedColumn = on),
+        new("Type", "Tür", 150, 60, 2, s => s.ShowTypeColumn, (s, on) => s.ShowTypeColumn = on),
+        new("Size", "Boyut", 92, 64, 0, _ => true),
+        new("PackedSize", "Sıkıştırılmış boyut", 104, 64, 5, s => s.ShowPackedColumn, (s, on) => s.ShowPackedColumn = on),
+        new("Ratio", "Oran", 68, 56, 3, s => s.ShowRatioColumn, (s, on) => s.ShowRatioColumn = on),
+        new("Method", "Yöntem", 130, 64, 4, s => s.ShowMethodColumn, (s, on) => s.ShowMethodColumn = on),
+    ];
+
     private const double MinNameWidth = 200;
-    private double[] _columnWidths = [96, 0, 0, 0, 140]; // XAML'deki başlangıç (ad, boyut, tarih)
+    private double[] _columnWidths = new double[Columns.Length]; // 0: gizli
+
+    private void BuildColumns()
+    {
+        foreach (var column in Columns.Where(c => c.Set is not null))
+        {
+            var item = new ToggleMenuFlyoutItem { Text = column.Label, Tag = column };
+            item.Click += (_, _) => SettingsStore.Update(x => column.Set!(x, item.IsChecked));
+            ColumnMenu.Items.Add(item);
+        }
+        foreach (var handle in HeaderGrid.Children.OfType<SplitterHandle>())
+        {
+            var index = Grid.GetColumn(handle) - 1;
+            handle.Dragged += delta => ResizeColumn(index, delta);
+            handle.DragCompleted += SaveColumnWidths;
+        }
+    }
+
+    private void OnColumnMenuOpening(object? sender, object e)
+    {
+        foreach (var item in ColumnMenu.Items.OfType<ToggleMenuFlyoutItem>())
+            item.IsChecked = ((ListColumn)item.Tag).IsOn(SettingsStore.Current);
+    }
 
     private void OnListPaneSizeChanged(object sender, SizeChangedEventArgs e) => UpdateColumns(e.NewSize.Width);
 
-    /// <summary>Ayarlarda açık olan sütunlar, ad sütununa 200 px kalacak kadar (öncelik sırasıyla) gösterilir.</summary>
+    /// <summary>Açık sütunlar, ad sütununa yer kalacak kadar (öncelik sırasıyla) gösterilir.</summary>
     private void UpdateColumns(double listWidth)
     {
         if (listWidth <= 0)
             return;
         var settings = SettingsStore.Current;
-        bool[] enabled = [true, settings.ShowPackedColumn, settings.ShowRatioColumn, settings.ShowMethodColumn, settings.ShowModifiedColumn];
         var available = listWidth - HeaderGrid.Padding.Left - HeaderGrid.Padding.Right - MinNameWidth;
-        var widths = new double[FullColumnWidths.Length];
-        foreach (var column in ColumnPriority)
+        var widths = new double[Columns.Length];
+        foreach (var (column, index) in Columns.Select((c, i) => (c, i)).Where(x => x.c.IsOn(settings)).OrderBy(x => x.c.Rank))
         {
-            if (!enabled[column])
-                continue;
-            if (available < FullColumnWidths[column])
+            var width = Math.Max(column.MinWidth, settings.ColumnWidths.GetValueOrDefault(column.Name, column.Width));
+            if (available < width)
                 break;
-            widths[column] = FullColumnWidths[column];
-            available -= FullColumnWidths[column];
+            widths[index] = width;
+            available -= width;
         }
-        if (widths.SequenceEqual(_columnWidths))
-            return;
+        SetColumns(widths);
+    }
 
+    /// <summary>Çizgi imleci izler: solundaki sütun genişler, sağındaki daralır (ya da tersi).</summary>
+    private void ResizeColumn(int right, double delta)
+    {
+        var left = right - 1; // -1: ad
+        while (left >= 0 && _columnWidths[left] == 0)
+            left--;
+        var leftSpare = left < 0 ? HeaderGrid.ColumnDefinitions[0].ActualWidth - MinNameWidth : _columnWidths[left] - Columns[left].MinWidth;
+        var rightSpare = _columnWidths[right] - Columns[right].MinWidth;
+        delta = Math.Clamp(delta, -Math.Max(0, leftSpare), Math.Max(0, rightSpare));
+        if (delta == 0)
+            return;
+        double[] widths = [.. _columnWidths];
+        widths[right] -= delta;
+        if (left >= 0)
+            widths[left] += delta;
+        SetColumns(widths);
+    }
+
+    private void SaveColumnWidths() => SettingsStore.Update(x =>
+    {
+        for (var i = 0; i < Columns.Length; i++)
+        {
+            if (_columnWidths[i] > 0)
+                x.ColumnWidths[Columns[i].Name] = Math.Round(_columnWidths[i]);
+        }
+    }, notify: false);
+
+    private void SetColumns(double[] widths)
+    {
+        if (HeaderGrid.ColumnDefinitions.Count > 0 && widths.SequenceEqual(_columnWidths))
+            return;
         _columnWidths = widths;
         ApplyColumns(HeaderGrid);
+        foreach (var child in HeaderGrid.Children.OfType<FrameworkElement>().Where(c => Grid.GetColumn(c) > 0))
+            child.Visibility = widths[Grid.GetColumn(child) - 1] > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (EntriesList.ItemsPanelRoot is { } panel)
         {
             foreach (var child in panel.Children)
@@ -476,8 +741,13 @@ public sealed partial class ArchiveView : UserControl
 
     private void ApplyColumns(Grid grid)
     {
-        if (grid.ColumnDefinitions.Count != _columnWidths.Length + 1)
+        if (grid.ColumnDefinitions.Count == 0)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            foreach (var width in _columnWidths)
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
             return;
+        }
         for (var i = 0; i < _columnWidths.Length; i++)
         {
             if (grid.ColumnDefinitions[i + 1].Width.Value != _columnWidths[i])
@@ -485,36 +755,14 @@ public sealed partial class ArchiveView : UserControl
         }
     }
 
-    private void OnTreeSplitterDragged(double delta) =>
-        TreeColumn.Width = new GridLength(Math.Clamp(TreeColumn.Width.Value + delta, MinTreeWidth, MaxTreeWidth));
-
-    private void OnViewMenuOpening(object? sender, object e)
-    {
-        var settings = SettingsStore.Current;
-        TreeMenuItem.IsChecked = settings.ShowFolderTree;
-        CompactMenuItem.IsChecked = settings.CompactRows;
-        ModifiedColumnItem.IsChecked = settings.ShowModifiedColumn;
-        RatioColumnItem.IsChecked = settings.ShowRatioColumn;
-        MethodColumnItem.IsChecked = settings.ShowMethodColumn;
-        PackedColumnItem.IsChecked = settings.ShowPackedColumn;
-    }
-
-    private void OnToggleColumn(object sender, RoutedEventArgs e) => SettingsStore.Update(x =>
-    {
-        x.ShowModifiedColumn = ModifiedColumnItem.IsChecked;
-        x.ShowRatioColumn = RatioColumnItem.IsChecked;
-        x.ShowMethodColumn = MethodColumnItem.IsChecked;
-        x.ShowPackedColumn = PackedColumnItem.IsChecked;
-    });
-
-    /// <summary>Arşiv bilgisi ⋯ menüsünün altında küçük bir pencerede.</summary>
+    /// <summary>Arşiv bilgisi, düğmesinin altında küçük bir pencerede.</summary>
     private void OnShowInfo(object sender, RoutedEventArgs e)
     {
         var panel = new StackPanel { Spacing = 8, MaxWidth = 380 };
         panel.Children.Add(new TextBlock
         {
             Text = ViewModel.Title,
-            Style = (Style)Application.Current.Resources["LabelTextStyle"],
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
@@ -524,38 +772,19 @@ public sealed partial class ArchiveView : UserControl
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
         });
-        new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight }
-            .ShowAt(MoreButton);
+        new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft }
+            .ShowAt(InfoButton);
     }
-
-    private void OnToggleTree(object sender, RoutedEventArgs e) => SettingsStore.Update(x => x.ShowFolderTree = TreeMenuItem.IsChecked);
-
-    private void OnToggleCompact(object sender, RoutedEventArgs e) => SettingsStore.Update(x => x.CompactRows = CompactMenuItem.IsChecked);
 
     // --- Klavye kısayolları ----------------------------------------------------------------------
 
     private void OnFocusSearch(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        ExpandSearch();
-    }
-
-    private void OnSearchButtonClick(object sender, RoutedEventArgs e) => ExpandSearch();
-
-    private void ExpandSearch()
-    {
-        SearchBox.Visibility = Visibility.Visible;
-        SearchButton.Visibility = Visibility.Collapsed;
         SearchBox.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>Boş arama kutusu odaktan çıkınca yeniden simgeye döner.</summary>
-    private void OnSearchLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (SearchBox.Text.Length == 0)
-            CollapseSearch();
-    }
-
+    /// <summary>Esc aramadan çıkar ve listeye döner.</summary>
     private void OnSearchKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Escape)
@@ -563,14 +792,7 @@ public sealed partial class ArchiveView : UserControl
         e.Handled = true;
         SearchBox.Text = "";
         ViewModel.SearchText = "";
-        CollapseSearch();
         EntriesList.Focus(FocusState.Keyboard);
-    }
-
-    private void CollapseSearch()
-    {
-        SearchBox.Visibility = Visibility.Collapsed;
-        SearchButton.Visibility = Visibility.Visible;
     }
 
     private void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -588,6 +810,18 @@ public sealed partial class ArchiveView : UserControl
     private async void OnUpAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        await ViewModel.GoUpAsync();
+        await GoAsync(ViewModel.GoUpAsync());
+    }
+
+    private async void OnBackAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await GoAsync(ViewModel.GoBackAsync());
+    }
+
+    private async void OnForwardAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await GoAsync(ViewModel.GoForwardAsync());
     }
 }

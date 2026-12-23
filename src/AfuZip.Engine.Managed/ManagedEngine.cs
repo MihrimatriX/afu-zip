@@ -79,6 +79,7 @@ public sealed class ManagedEngine : IArchiveEngine
         long total, IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         await using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var (number, count) = (0, items.Count(i => !i.IsDirectory));
         long done = 0;
         foreach (var item in items)
         {
@@ -89,6 +90,7 @@ public sealed class ManagedEngine : IArchiveEngine
                 continue;
             }
 
+            progress?.Report(new(done, total, item.EntryName, ++number, count));
             var entry = zip.CreateEntry(item.EntryName, level);
             entry.LastWriteTime = File.GetLastWriteTime(item.FullPath);
             await using (var target = await entry.OpenAsync(ct))
@@ -96,7 +98,7 @@ public sealed class ManagedEngine : IArchiveEngine
                 await source.CopyToAsync(target, ct);
 
             done += item.Size;
-            progress?.Report(new(done, total, item.EntryName));
+            progress?.Report(new(done, total, item.EntryName, number, count));
         }
     }
 
@@ -104,13 +106,16 @@ public sealed class ManagedEngine : IArchiveEngine
         long total, IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         await using var tar = new TarWriter(output, TarEntryFormat.Pax, leaveOpen: true);
+        var (number, count) = (0, items.Count(i => !i.IsDirectory));
         long done = 0;
         foreach (var item in items)
         {
             ct.ThrowIfCancellationRequested();
+            if (!item.IsDirectory)
+                progress?.Report(new(done, total, item.EntryName, ++number, count));
             await tar.WriteEntryAsync(item.FullPath, item.EntryName, ct);
             done += item.Size;
-            progress?.Report(new(done, total, item.EntryName));
+            progress?.Report(new(done, total, item.IsDirectory ? null : item.EntryName, number, count));
         }
     }
 
