@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using AfuZip.App.Services;
 using AfuZip.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml.Media;
 
 namespace AfuZip.App.ViewModels;
 
@@ -10,34 +12,27 @@ public sealed record SourceRow(string FullPath)
     public bool IsFolder { get; } = Directory.Exists(FullPath);
     public string Name => Path.GetFileName(Path.TrimEndingDirectorySeparator(FullPath)) is { Length: > 0 } name ? name : FullPath;
     public string Folder => Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(FullPath)) ?? "";
-    public string Glyph => IsFolder ? "\uE8B7" : "\uE8A5";
+    public ImageSource? Icon => IsFolder ? FileIcons.Folder : FileIcons.For(Name);
     public string RemoveLabel => $"{Name}: listeden çıkar";
     public override string ToString() => Name;
 }
 
-/// <summary>Amaç kartı: kullanıcı codec yerine amaç seçer; kart o amaçla ne kadar yer ve süre gerekeceğini söyler.</summary>
+/// <summary>"Sıkıştırma" listesindeki bir seçenek: adı ve seçili dosyalarla tahminî boyutu ve süresi.</summary>
 /// <param name="effective">Kurulu motorların gerçekten yazacağı ayarlar (ek motor yoksa ZSTD ve Fast LZMA2 yerine LZMA2).</param>
-public sealed class PresetOption(CompressionPreset preset, bool isAvailable, CompressionPreset effective) : ObservableObject
+public sealed class PresetOption(CompressionPreset preset, CompressionPreset effective) : ObservableObject
 {
     private string _estimate = "";
 
     public CompressionPreset Preset => preset;
-    public bool IsAvailable => isAvailable;
     public CompressionPreset Effective => effective;
     public string Name => Preset.DisplayName;
-    public string Description => IsAvailable ? Preset.Description : "Kullanılamıyor: 7z-zs.dll eksik.";
-    public string Extension => ArchiveNaming.ExtensionFor(Preset);
+    public string Description => Preset.Description;
 
     /// <summary>"≈ 122 MB · 12 sn"; dosya eklenmediyse boş.</summary>
     public string Estimate { get => _estimate; set => SetProperty(ref _estimate, value); }
 
-    /// <summary>Kartın ipucu: biçim, yöntem ve seviye.</summary>
-    public string Detail => $"{ArchiveNaming.ExtensionFor(Preset).TrimStart('.')} · " +
-                            $"{CompressionMethods.Find(Effective.Method)?.Name ?? Effective.Method} · {Effective.Level}";
-    public double Opacity => IsAvailable ? 1 : 0.45;
-
-    /// <summary>Ekran okuyucu kartın adını buradan alır.</summary>
-    public override string ToString() => $"{Name}: {Description}";
+    /// <summary>Ekran okuyucu seçeneğin adını buradan alır.</summary>
+    public override string ToString() => Name;
 }
 
 /// <summary>Biçim seçeneği ve o biçimde kullanılabilen yöntemler.</summary>
@@ -98,11 +93,10 @@ public sealed class CreateArchiveViewModel : ObservableObject
     private string _password = "";
     private string _confirmPassword = "";
     private bool _encryptHeaders = true;
-    private bool _openWhenDone = true;
     private string _customEstimate = "";
     private string _sourcesSummary = "";
     private bool _mostlyCompressed;
-    private int _cardVersion;
+    private int _estimateVersion;
     private string _tuningText = "";
     private string _validationMessage = "";
     private string _notice = "";
@@ -135,10 +129,11 @@ public sealed class CreateArchiveViewModel : ObservableObject
         Formats = formats.Where(f => f.Methods.Count > 0).ToArray();
 
         var hasExtended = canWrite(ArchiveFormat.Zstd, "ZSTD") && canWrite(ArchiveFormat.SevenZip, "ZSTD");
+        // Kurulu motorların yazamadığı biçimdekiler (ek motor yokken tar.zst) hiç listelenmez.
         Presets = CompressionPreset.All
+            .Where(p => Formats.Any(f => f.Format == p.Format && f.TarWrapped == p.TarWrapped))
             .Select(p => new PresetOption(p,
-                isAvailable: Formats.Any(f => f.Format == p.Format && f.TarWrapped == p.TarWrapped),
-                // Aynı biçimde kalan yedek (Hızlı → 7z, LZMA2); tar.zst gibi biçimi değişenler zaten kullanılamaz görünür.
+                // Aynı biçimde kalan yedek (Hızlı → 7z, LZMA2).
                 effective: _hasSevenZip && p.Format == ArchiveFormat.SevenZip ? CompressionPreset.ForEngines(p.Id, true, hasExtended) : p))
             .ToArray();
         FillMethods();
@@ -146,8 +141,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
             AddSource(source);
         Sources.CollectionChanged += (_, _) => OnSourcesChanged();
 
-        var initial = Presets.FirstOrDefault(p => p.IsAvailable && p.Preset == CompressionPreset.Balanced) ?? Presets.First(p => p.IsAvailable);
-        SelectedPresetIndex = Presets.ToList().IndexOf(initial);
+        SelectedPresetIndex = Math.Max(0, Presets.ToList().FindIndex(p => p.Preset == CompressionPreset.Balanced));
         OnSourcesChanged();
     }
 
@@ -174,18 +168,16 @@ public sealed class CreateArchiveViewModel : ObservableObject
         get => _selectedPresetIndex;
         set
         {
-            if (value >= 0 && !Presets[value].IsAvailable)
-                value = _selectedPresetIndex; // kullanılamayan preset seçilemez
             if (!SetProperty(ref _selectedPresetIndex, value) && value < 0)
                 return;
             if (value >= 0)
                 ApplyPreset(Presets[value].Effective);
-            OnPropertyChanged(nameof(IsCustom));
+            OnPropertyChanged(nameof(PresetNote));
         }
     }
 
-    /// <summary>Gelişmiş ayarlardan biri elle değişti: hiçbir kart seçili değil, tahmin kartların altında yazar.</summary>
-    public bool IsCustom => _selectedPresetIndex < 0;
+    /// <summary>"Sıkıştırma" listesinin altındaki satır: seçeneğin ne işe yaradığı; ayarlar elle değiştirildiyse onların tahmini.</summary>
+    public string PresetNote => _selectedPresetIndex >= 0 ? Presets[_selectedPresetIndex].Description : _customEstimate;
 
     public int SelectedFormatIndex
     {
@@ -283,7 +275,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
             if (SetProperty(ref _threads, value))
             {
                 UpdateEstimate();
-                UpdateCards();
+                UpdatePresetEstimates();
             }
         }
     }
@@ -318,7 +310,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
             if (!_memoryLimitGb.Equals(value) && SetProperty(ref _memoryLimitGb, value))
             {
                 UpdateEstimate();
-                UpdateCards();
+                UpdatePresetEstimates();
             }
         }
     }
@@ -418,13 +410,9 @@ public sealed class CreateArchiveViewModel : ObservableObject
     }
 
     public bool EncryptHeaders { get => _encryptHeaders; set => SetProperty(ref _encryptHeaders, value); }
-    public bool OpenWhenDone { get => _openWhenDone; set => SetProperty(ref _openWhenDone, value); }
 
     /// <summary>Eklenenlerin toplamı: "48 dosya · 312 MB".</summary>
     public string SourcesSummary { get => _sourcesSummary; private set => SetProperty(ref _sourcesSummary, value); }
-
-    /// <summary>Kart seçili değilken elle yapılan ayarların tahmini.</summary>
-    public string CustomEstimate { get => _customEstimate; private set => SetProperty(ref _customEstimate, value); }
 
     /// <summary>İşin bu bilgisayarda gerçekten kullanacağı kaynaklar: "24 iş parçacığı · 512 MB sözlük · ≈ 3,7 GB bellek".</summary>
     public string TuningText { get => _tuningText; private set => SetProperty(ref _tuningText, value); }
@@ -591,7 +579,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
         {
             _selectedPresetIndex = -1;
             OnPropertyChanged(nameof(SelectedPresetIndex));
-            OnPropertyChanged(nameof(IsCustom));
+            OnPropertyChanged(nameof(PresetNote));
         }
         if (!_applyingPreset)
         {
@@ -615,9 +603,9 @@ public sealed class CreateArchiveViewModel : ObservableObject
             _collected = [];
             _mostlyCompressed = false;
             SourcesSummary = "";
-            CustomEstimate = "";
+            SetCustomEstimate("");
             TuningText = "";
-            UpdateCards();
+            UpdatePresetEstimates();
             return;
         }
 
@@ -629,7 +617,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
                 return;
             _collected = collected;
             UpdateEstimate();
-            UpdateCards();
+            UpdatePresetEstimates();
             Validate();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -648,7 +636,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
             return;
         var estimate = CompressionEstimator.Estimate(_collected, BuildPreset(), ThreadCount, MemoryLimitBytes);
         SourcesSummary = $"{estimate.Files:N0} dosya · {ByteSize.Format(estimate.InputBytes)}";
-        CustomEstimate = $"Kendi ayarlarınız: {Describe(estimate)}";
+        SetCustomEstimate($"Tahmin: {Describe(estimate)}");
         _mostlyCompressed = estimate.AlreadyCompressedBytes > estimate.InputBytes / 2;
 
         var tuning = estimate.Tuning;
@@ -657,6 +645,12 @@ public sealed class CreateArchiveViewModel : ObservableObject
                      (tuning.Dictionary is { } dictionary ? $" · {ByteSize.Format(dictionary)} {(Method.Id == "PPMD" ? "model" : "sözlük")}" : "") +
                      $" · en çok ≈ {ByteSize.Format(tuning.EstimatedMemory)} bellek" +
                      (tuning.DecoderMemory >= 256L << 20 ? $" · açacak bilgisayarda {ByteSize.Format(tuning.DecoderMemory)} boş bellek gerekir" : "");
+    }
+
+    private void SetCustomEstimate(string text)
+    {
+        _customEstimate = text;
+        OnPropertyChanged(nameof(PresetNote));
     }
 
     /// <summary>"≈ 122 MB · 12 sn"</summary>
@@ -681,17 +675,17 @@ public sealed class CreateArchiveViewModel : ObservableObject
         return bytes / unit >= 10 ? ByteSize.Format(bytes / unit * unit).Replace(",0 ", " ").Replace(".0 ", " ") : ByteSize.Format(bytes);
     }
 
-    /// <summary>Her kartın kendi tahmini. On binlerce dosyada bile diyalog takılmasın diye arka planda hesaplanır.</summary>
-    private async void UpdateCards()
+    /// <summary>Her seçeneğin kendi tahmini. On binlerce dosyada bile diyalog takılmasın diye arka planda hesaplanır.</summary>
+    private async void UpdatePresetEstimates()
     {
-        var version = ++_cardVersion;
+        var version = ++_estimateVersion;
         var (files, threads, memory) = (_collected, ThreadCount, MemoryLimitBytes);
         var texts = files.Count == 0
             ? []
             : await Task.Run(() => Presets
-                .Select(p => p.IsAvailable ? Describe(CompressionEstimator.Estimate(files, p.Effective, threads, memory)) : "")
+                .Select(p => Describe(CompressionEstimator.Estimate(files, p.Effective, threads, memory)))
                 .ToArray());
-        if (version != _cardVersion)
+        if (version != _estimateVersion)
             return;
         for (var i = 0; i < Presets.Count; i++)
             Presets[i].Estimate = texts.Length > i ? texts[i] : "";
@@ -729,7 +723,7 @@ public sealed class CreateArchiveViewModel : ObservableObject
         var notices = new[]
         {
             _usePassword && !CanEncrypt ? $"{Format.Label} parola koyamaz; arşiv parolasız oluşturulacak. Parola için 7z ya da zip seçin." : null,
-            _mostlyCompressed ? "Dosyaların çoğu zaten sıkıştırılmış (video, resim, arşiv); hangi amacı seçerseniz seçin pek küçülmez." : null,
+            _mostlyCompressed ? "Dosyaların çoğu zaten sıkıştırılmış (video, resim, arşiv); hangi ayarla olursa olsun pek küçülmez." : null,
             CompressionMethods.CompatibilityNote(Format.Format, Method.Id),
         };
         Notice = string.Join("\n", notices.Where(n => n is not null));

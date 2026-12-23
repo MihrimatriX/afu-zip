@@ -21,8 +21,7 @@ public enum ExtractHereMode
 public sealed class AppSettings
 {
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
-    public bool ShowFolderTree { get; set; }
-    public bool CompactRows { get; set; } = true;
+    public bool ShowFolderTree { get; set; } = true;
     public double TreeWidth { get; set; } = 220;
     public string DefaultPreset { get; set; } = "balanced";
     public bool OpenArchiveWhenCreated { get; set; } = true;
@@ -30,13 +29,17 @@ public sealed class AppSettings
     public bool RevealAfterExtract { get; set; }
     public bool Notifications { get; set; } = true;
 
-    // Listede ad ve boyut her zaman görünür; diğer sütunlar Görünüm menüsünden açılır.
+    // Listede ad ve boyut her zaman görünür; diğer sütunlar sütun başlıklarına sağ tıklayınca açılır.
     public bool ShowModifiedColumn { get; set; } = true;
+    public bool ShowTypeColumn { get; set; } = true;
     public bool ShowRatioColumn { get; set; }
     public bool ShowMethodColumn { get; set; }
     public bool ShowPackedColumn { get; set; }
 
-    /// <summary>Başlangıç ekranındaki "Explorer'a ekleyin" önerisi kapatıldı.</summary>
+    /// <summary>Kullanıcının sürükleyerek değiştirdiği sütun genişlikleri (sütun adı → DIP).</summary>
+    public Dictionary<string, double> ColumnWidths { get; set; } = [];
+
+    /// <summary>Başlangıç ekranındaki "Sağ tık menüsüne ekleyin" önerisi kapatıldı.</summary>
     public bool HideShellSuggestion { get; set; }
 }
 
@@ -52,7 +55,7 @@ public static class SettingsStore
 
     public static AppSettings Current { get; } = Load();
 
-    /// <summary>Görünümü etkileyen bir ayar değişti (tema, ağaç, satır yüksekliği, sütunlar).</summary>
+    /// <summary>Görünümü etkileyen bir ayar değişti (tema, ağaç, sütunlar).</summary>
     public static event Action? Changed;
 
     /// <param name="notify">false: yalnızca kaydet (ör. ayraç sürüklenince panel boyu), pencereleri yeniden düzenleme.</param>

@@ -51,6 +51,9 @@ internal static class WindowTheme
             ElementTheme.Dark => TitleBarTheme.Dark,
             _ => TitleBarTheme.UseDefaultAppMode,
         };
+        // Standart başlık çubuğunu (ilerleme penceresi) bütünüyle sistem çizer; vurgu rengi ayarına da kendisi uyar.
+        if (!window.ExtendsContentIntoTitleBar)
+            return;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
 

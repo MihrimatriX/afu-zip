@@ -90,6 +90,7 @@ internal abstract class ManagedReaderBase(string archivePath, ArchiveFormat form
     {
         var result = new TestResult();
         var total = selected.Sum(e => e.Size);
+        var (number, count) = (0, selected.Count(e => !e.IsDirectory && !e.IsSymlink));
         long done = 0;
         foreach (var entry in selected)
         {
@@ -97,9 +98,10 @@ internal abstract class ManagedReaderBase(string archivePath, ArchiveFormat form
             if (entry.IsDirectory || entry.IsSymlink)
                 continue;
 
+            progress?.Report(new(done, total, entry.Path, ++number, count));
             await TestEntryAsync(entry, target => CopyEntryAsync(entry.Index, target, ct), result).ConfigureAwait(false);
             done += entry.Size;
-            progress?.Report(new(done, total, entry.Path));
+            progress?.Report(new(done, total, entry.Path, number, count));
         }
         return result;
     }

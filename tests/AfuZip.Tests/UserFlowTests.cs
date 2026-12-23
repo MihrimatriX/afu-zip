@@ -124,13 +124,13 @@ public class UserFlowTests
         await reported.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         Assert.Equal("%42", task.PercentText);
         task.Pause();
-        Assert.Equal("Duraklatıldı", task.DetailText);
+        Assert.Equal("Duraklatıldı · %42", task.StatusText);
         Assert.Equal("%42", task.PercentText);
         task.Resume();
         finish.SetResult();
         await task.Completion.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         Assert.Equal("%100", task.PercentText);
-        Assert.Equal("Bitti.", task.DetailText);
+        Assert.Equal("Bitti.", task.StatusText);
     }
 
     [Fact]

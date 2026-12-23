@@ -11,7 +11,7 @@ namespace AfuZip.App.Views;
 /// <summary>"Arşiv oluştur" diyaloğunun içeriği. Diyaloğun kendisi <see cref="ShowAsync"/> ile kurulur.</summary>
 public sealed partial class CreateArchivePanel : UserControl
 {
-    private const double PreferredWidth = 700;
+    private const double PreferredWidth = 500; // standart diyalog genişliği (548) eksi kenar boşlukları
 
     private readonly Func<nint> _windowHandle;
 
@@ -28,7 +28,7 @@ public sealed partial class CreateArchivePanel : UserControl
     public static async Task<CreateRequest?> ShowAsync(XamlRoot root, Func<nint> windowHandle, CreateArchiveViewModel viewModel)
     {
         var panel = new CreateArchivePanel(viewModel, windowHandle);
-        // Dar pencerede kartlar alt alta geçer; diyalog pencereden taşmaz.
+        // Dar pencerede diyalog pencereden taşmaz.
         void Fit() => panel.Width = Math.Clamp(root.Size.Width - 96, 280, PreferredWidth);
         void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Fit();
         Fit();
@@ -43,8 +43,6 @@ public sealed partial class CreateArchivePanel : UserControl
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = viewModel.IsValid,
         };
-        // Varsayılan 548 px preset kartlarına dar geliyor.
-        dialog.Resources["ContentDialogMaxWidth"] = 760.0;
         // Dosyalar belliyse geriye kalan tek soru ad (yazmaya başlamak yeter); değilse önce dosya eklenir.
         dialog.Opened += (_, _) =>
         {

@@ -9,22 +9,28 @@ using Microsoft.UI.Xaml.Shapes;
 namespace AfuZip.App.Views;
 
 /// <summary>
-/// Paneller arasındaki sürüklenebilir ayraç. WinUI 3'te hazır GridSplitter yok (Community Toolkit'te var);
-/// tek kullanım için bağımlılık eklemek yerine işaretçi yakalamayla birkaç satırda yazıldı.
-/// <see cref="Vertical"/> false: dikey çizgi, yatay sürüklenir (yan panel); true: yatay çizgi, dikey sürüklenir (alt panel).
+/// Sürüklenebilir dikey ayraç: ağaç ile liste, sütun başlıkları arasında. WinUI 3'te hazır GridSplitter yok
+/// (Community Toolkit'te var); bağımlılık eklemek yerine işaretçi yakalamayla birkaç satırda yazıldı.
 /// </summary>
 public sealed partial class SplitterHandle : Grid
 {
-    private readonly Rectangle _line;
+    public static readonly DependencyProperty LineProperty =
+        DependencyProperty.Register(nameof(Line), typeof(Brush), typeof(SplitterHandle), new(null, OnBrushChanged));
+
+    public static readonly DependencyProperty ActiveLineProperty =
+        DependencyProperty.Register(nameof(ActiveLine), typeof(Brush), typeof(SplitterHandle), new(null, OnBrushChanged));
+
+    private readonly Rectangle _line = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private double? _last;
-    private bool _vertical;
+    private bool _active;
 
     public SplitterHandle()
     {
         Background = new SolidColorBrush(Colors.Transparent); // boş alan da isabet testinden geçsin
-        _line = new Rectangle { Fill = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] };
+        Width = 7;
         Children.Add(_line);
-        ApplyOrientation();
+        ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
+        Highlight(false);
 
         PointerEntered += (_, _) => Highlight(true);
         PointerExited += (_, _) => Highlight(_last is not null);
@@ -34,65 +40,35 @@ public sealed partial class SplitterHandle : Grid
         PointerCaptureLost += (_, _) => EndDrag();
     }
 
-    public bool Vertical
-    {
-        get => _vertical;
-        set
-        {
-            _vertical = value;
-            ApplyOrientation();
-        }
-    }
+    public Brush? Line { get => (Brush?)GetValue(LineProperty); set => SetValue(LineProperty, value); }
 
-    /// <summary>Sürükleme miktarı (DIP); pozitif = sağa veya aşağı.</summary>
+    /// <summary>Üstüne gelince ve sürüklerken.</summary>
+    public Brush? ActiveLine { get => (Brush?)GetValue(ActiveLineProperty); set => SetValue(ActiveLineProperty, value); }
+
+    /// <summary>Sürükleme miktarı (DIP); pozitif = sağa.</summary>
     public event Action<double>? Dragged;
 
     /// <summary>Sürükleme bitti (yeni boyutu kaydetmek için).</summary>
     public event Action? DragCompleted;
 
-    private void ApplyOrientation()
+    private static void OnBrushChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
-        ProtectedCursor = InputSystemCursor.Create(_vertical ? InputSystemCursorShape.SizeNorthSouth : InputSystemCursorShape.SizeWestEast);
-        if (_vertical)
-        {
-            Height = 6;
-            Width = double.NaN;
-            _line.Height = 1;
-            _line.Width = double.NaN;
-            _line.VerticalAlignment = VerticalAlignment.Center;
-            _line.HorizontalAlignment = HorizontalAlignment.Stretch;
-        }
-        else
-        {
-            Width = 6;
-            Height = double.NaN;
-            _line.Width = 1;
-            _line.Height = double.NaN;
-            _line.HorizontalAlignment = HorizontalAlignment.Center;
-            _line.VerticalAlignment = VerticalAlignment.Stretch;
-        }
+        var handle = (SplitterHandle)sender;
+        handle.Highlight(handle._active);
     }
 
     private void Highlight(bool on)
     {
-        _line.Fill = (Brush)Application.Current.Resources[on ? "AccentFillColorDefaultBrush" : "DividerStrokeColorDefaultBrush"];
-        if (_vertical)
-            _line.Height = on ? 3 : 1;
-        else
-            _line.Width = on ? 3 : 1;
-    }
-
-    private double Position(PointerRoutedEventArgs e)
-    {
-        var point = e.GetCurrentPoint(null).Position;
-        return _vertical ? point.Y : point.X;
+        _active = on;
+        _line.Fill = on ? ActiveLine : Line;
+        _line.Width = on ? 3 : 1;
     }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (!CapturePointer(e.Pointer))
             return;
-        _last = Position(e);
+        _last = e.GetCurrentPoint(null).Position.X;
         e.Handled = true;
     }
 
@@ -100,7 +76,7 @@ public sealed partial class SplitterHandle : Grid
     {
         if (_last is not { } last)
             return;
-        var current = Position(e);
+        var current = e.GetCurrentPoint(null).Position.X;
         _last = current;
         if (current != last)
             Dragged?.Invoke(current - last);

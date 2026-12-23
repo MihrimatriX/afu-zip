@@ -49,6 +49,7 @@ internal sealed class ZipArchiveReader : ManagedReaderBase
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
         var total = selected.Sum(e => e.Size);
+        var (number, count) = (0, selected.Count(e => !e.IsDirectory));
         long done = 0;
 
         foreach (var entry in selected)
@@ -60,6 +61,7 @@ internal sealed class ZipArchiveReader : ManagedReaderBase
                 continue;
             }
 
+            progress?.Report(new(done, total, entry.Path, ++number, count));
             if (entry.IsEncrypted)
             {
                 session.FailFile(entry, null, "şifreli ZIP girdileri yönetilen motorla açılamaz; 7-Zip motoru gerekir");
@@ -68,7 +70,7 @@ internal sealed class ZipArchiveReader : ManagedReaderBase
 
             await WriteFileAsync(session, entry, () => OpenSource(entry.Index), ct).ConfigureAwait(false);
             done += entry.Size;
-            progress?.Report(new(done, total, entry.Path));
+            progress?.Report(new(done, total, entry.Path, number, count));
         }
 
         return session.Result;

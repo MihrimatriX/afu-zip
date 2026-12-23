@@ -3,10 +3,11 @@ using AfuZip.App.Services;
 using AfuZip.Core;
 using AfuZip.Engine.SevenZip;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml.Media;
 
 namespace AfuZip.App.ViewModels;
 
-/// <summary>Sağ tık menüsünden başlatılan bir iş: görev kuyruğundaki görev ve bitince gösterilecek yer.</summary>
+/// <summary>İlerleme penceresindeki bir iş: görev kuyruğundaki görev, ne yaptığı ve şu an hangi dosyada olduğu.</summary>
 public sealed class ShellJob : ObservableObject
 {
     private ArchiveTask _task = null!;
@@ -21,43 +22,55 @@ public sealed class ShellJob : ObservableObject
         }
     }
 
-    /// <summary>Çıkarılan klasör veya oluşturulan arşiv; görev bittiğinde "Klasörü aç" ile gösterilir.</summary>
+    /// <summary>Çıkarılan klasör veya oluşturulan arşiv; bitiş bildirimindeki "Klasörü aç" bunu gösterir.</summary>
     public string? RevealPath { get; internal set; }
 
     /// <summary>Bildirimde kullanılacak kısa ad (arşivin veya kaynakların adı).</summary>
     public string Subject { get; internal init; } = "";
 
+    /// <summary>Bitince söylenecek: "çıkarıldı", "oluşturuldu".</summary>
     public string Verb { get; internal init; } = "";
 
     /// <summary>Bitince Windows bildirimi gösterilsin mi; ana pencereden başlayan işleri pencere kendisi duyurur.</summary>
     public bool Notify { get; internal init; } = true;
 
-    public bool CanReveal => Task.State == ArchiveTaskState.Completed && RevealPath is { } path && (Directory.Exists(path) || File.Exists(path));
-
-    /// <summary>Fermuarın altındaki satır: "Sıkıştırılıyor · 85 MB/sn · 12 sn kaldı"; bitince sonuç.</summary>
-    public string Line => Task.State != ArchiveTaskState.Running ? Task.DetailText
-        : Task.DetailText.Length == 0 ? Phase : $"{Phase} · {Task.DetailText}";
-
-    private string Phase => Task.Kind switch
+    /// <summary>"proje.7z çıkarılıyor"; bitince "proje.7z çıkarıldı".</summary>
+    public string Headline => Task.State switch
     {
-        ArchiveTaskKind.Extract => "Çıkarılıyor",
-        ArchiveTaskKind.Test => "Test ediliyor",
-        ArchiveTaskKind.Edit => "Arşiv güncelleniyor",
-        _ => "Sıkıştırılıyor",
+        ArchiveTaskState.Completed => $"{Subject} {Verb}",
+        ArchiveTaskState.Failed => $"{Subject} tamamlanamadı",
+        ArchiveTaskState.Canceled => $"{Subject} iptal edildi",
+        _ => Subject + Task.Kind switch
+        {
+            ArchiveTaskKind.Extract => " çıkarılıyor",
+            ArchiveTaskKind.Test => " test ediliyor",
+            ArchiveTaskKind.Edit => " güncelleniyor",
+            _ => " sıkıştırılıyor",
+        },
     };
+
+    /// <summary>Şu an işlenen dosya; iş bitince ya da adı henüz bilinmiyorsa boş.</summary>
+    public string FilePath => Task.IsActive ? Task.CurrentItem ?? "" : "";
+    public bool HasFile => FilePath.Length > 0;
+    public string FileName => FilePath[(FilePath.LastIndexOfAny(['/', '\\']) + 1)..];
+    public string FileFolder => FilePath[..^FileName.Length].TrimEnd('/', '\\');
+    public ImageSource? FileIcon => FileName.Length == 0 ? null : FileIcons.For(FileName);
 
     public bool IsFailed => Task.State == ArchiveTaskState.Failed;
     public bool IsNotFailed => !IsFailed;
+    public bool IsPaused => Task.State == ArchiveTaskState.Paused;
 
     private void OnTaskChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ArchiveTask.DetailText))
-            OnPropertyChanged(nameof(Line));
+        if (e.PropertyName is nameof(ArchiveTask.CurrentItem) or nameof(ArchiveTask.State))
+        {
+            foreach (var name in new[] { nameof(FilePath), nameof(HasFile), nameof(FileName), nameof(FileFolder), nameof(FileIcon) })
+                OnPropertyChanged(name);
+        }
         if (e.PropertyName != nameof(ArchiveTask.State))
             return;
-        OnPropertyChanged(nameof(CanReveal));
-        OnPropertyChanged(nameof(IsFailed));
-        OnPropertyChanged(nameof(IsNotFailed));
+        foreach (var name in new[] { nameof(Headline), nameof(IsFailed), nameof(IsNotFailed), nameof(IsPaused) })
+            OnPropertyChanged(name);
     }
 }
 

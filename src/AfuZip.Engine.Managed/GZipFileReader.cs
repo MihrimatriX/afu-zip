@@ -33,8 +33,9 @@ internal sealed class GZipFileReader : ManagedReaderBase
     {
         foreach (var entry in selected)
         {
+            progress?.Report(new(0, entry.Size, entry.Path, 1, 1));
             await WriteFileAsync(session, entry, OpenSource, ct).ConfigureAwait(false);
-            progress?.Report(new(entry.Size, entry.Size, entry.Path));
+            progress?.Report(new(entry.Size, entry.Size, entry.Path, 1, 1));
         }
         return session.Result;
     }

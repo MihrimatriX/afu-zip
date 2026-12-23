@@ -171,7 +171,7 @@ function Draw-Og($dc, [string] $screenshot, [string] $fonts) {
 $shot = Join-Path $root 'docs/assets/screens/arsiv-acik.png'
 if (Test-Path $shot) {
   $visual = [Windows.Media.DrawingVisual]::new(); $dc = $visual.RenderOpen()
-  Draw-Og $dc $shot (Join-Path $root 'src\AfuZip.App\Assets\Fonts')
+  Draw-Og $dc $shot (Join-Path $root 'tools\fonts')
   $dc.Close()
   $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new(1200, 630, 96, 96, [Windows.Media.PixelFormats]::Pbgra32); $bitmap.Render($visual)
   $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new(); $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))

@@ -86,7 +86,9 @@ internal sealed unsafe partial class UpdateCallback(
     CancellationToken ct) : IArchiveUpdateCallback, ICryptoGetTextPassword2, ICryptoGetTextPassword
 {
     private readonly List<Stream> _streams = [];
+    private readonly int _fileCount = items.Count(i => i is UpdateItem.Add { Source.IsDirectory: false });
     private long _total;
+    private int _fileNumber;
     private string? _current;
 
     public Exception? Fault { get; private set; }
@@ -107,7 +109,7 @@ internal sealed unsafe partial class UpdateCallback(
             return HResult.S_OK;
         try
         {
-            progress.Report(new ArchiveProgress((long)*completeValue, _total, _current));
+            progress.Report(new ArchiveProgress((long)*completeValue, _total, _current, _fileNumber, _fileCount));
             return HResult.S_OK;
         }
         catch (OperationCanceledException)
@@ -183,6 +185,7 @@ internal sealed unsafe partial class UpdateCallback(
         try
         {
             _current = add.Path;
+            _fileNumber++;
             // Zip çok iş parçacıklı modda GetStream'in hemen ardından SetOperationResult'ı çağırır ve akışı işçi
             // thread sonra okur; bu yüzden dosya ilk okumada açılır, sonuna gelince kendiliğinden kapanır.
             var stream = new LazyFileStream(add.Source.FullPath, SetFault);

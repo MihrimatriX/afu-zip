@@ -53,7 +53,7 @@ if ($LASTEXITCODE) { throw "Uygulama yayımlanamadı" }
 
 $required = @(
   'AfuZip.exe', '7z.dll', '7z-zs.dll', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt'
-  'Assets/AfuZip.ico', 'Assets/Arsiv.ico', 'Assets/Fonts/BricolageGrotesque.ttf', 'Assets/Fonts/BricolageGrotesque-OFL.txt'
+  'Assets/AfuZip.ico', 'Assets/Arsiv.ico'
 )
 if (-not $SkipShell) { $required += 'AfuZip.ShellExtension.dll' }
 $missing = $required | Where-Object { -not (Test-Path (Join-Path $app $_)) }

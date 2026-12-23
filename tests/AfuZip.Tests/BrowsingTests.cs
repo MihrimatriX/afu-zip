@@ -79,6 +79,61 @@ public class ArchiveTreeTests
     }
 
     [Fact]
+    public void Children_SortByType_UsesTheTypeName()
+    {
+        // Tür adı uzantı sırasından farklı olabilir: "C# kaynağı" (.cs), "Belge" (.txt).
+        var tree = new ArchiveTree([File(0, "a.cs", 1), File(1, "b.txt", 1), File(2, "c.cs", 1), File(3, "z/d.txt", 1)], Turkish)
+        {
+            TypeNameOf = name => name.EndsWith(".cs", StringComparison.Ordinal) ? "C# kaynağı" : "Belge",
+        };
+        Assert.Equal(["z", "b.txt", "a.cs", "c.cs"], tree.Children("", SortColumn.Type).Select(i => i.Name));
+        Assert.Equal(["c.cs", "a.cs", "d.txt", "b.txt"], tree.Search(".", SortColumn.Type, descending: true).Select(i => i.Name));
+    }
+
+    // --- Klasör ağacı ------------------------------------------------------------------------------
+
+    private static FolderOutline Outline(IEnumerable<string>? expanded = null) => new(new ArchiveTree(
+    [
+        File(0, "a/b/c/1.txt", 1),
+        File(1, "a/d/2.txt", 1),
+        File(2, "ab/3.txt", 1),
+        File(3, "e/f/4.txt", 1),
+    ], Turkish).Root, "arşiv.7z", expanded);
+
+    private static string[] Show(FolderOutline outline) => [.. outline.Rows.Select(r => new string('-', r.Depth) + r.Name)];
+
+    [Fact]
+    public void Outline_RevealOpensOnlyTheAncestors()
+    {
+        var outline = Outline();
+        Assert.Equal(["arşiv.7z", "-a", "-ab", "-e"], Show(outline));
+
+        Assert.Equal("a/b/c", outline.Reveal("a/b/c").Path);
+        Assert.Equal(["arşiv.7z", "-a", "--b", "---c", "--d", "-ab", "-e"], Show(outline));
+        Assert.False(outline.Rows[3].HasChildren);
+        Assert.Equal("ab", outline.Reveal("ab").Path); // "a" ile başlaması onu a'nın altına sokmaz
+        Assert.Equal("", outline.Reveal("").Path);
+        Assert.Equal("e", outline.Reveal("e/yok/böyle").Path); // silinmiş klasör: en yakın üst klasör
+        Assert.Equal("a/b", outline.ParentOf(outline.Reveal("a/b/c"))!.Path);
+        Assert.Null(outline.ParentOf(outline.Rows[0]));
+    }
+
+    [Fact]
+    public void Outline_ReopensAsItWasLeft_AlsoAfterTheArchiveIsReloaded()
+    {
+        var outline = Outline();
+        outline.Reveal("a/b/c");
+        var before = Show(outline);
+        var a = outline.Rows[1];
+        outline.Collapse(a);
+        Assert.False(a.IsExpanded);
+        Assert.Equal(["arşiv.7z", "-a", "-ab", "-e"], Show(outline));
+        outline.Expand(a);
+        Assert.Equal(before, Show(outline));
+        Assert.Equal(before, Show(Outline(outline.Expanded)));
+    }
+
+    [Fact]
     public void Search_IsCaseInsensitiveWithTurkishRules()
     {
         var tree = Sample();

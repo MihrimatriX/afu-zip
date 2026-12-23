@@ -121,13 +121,13 @@ try { Click $h "Ayarlar"; Start-Sleep -Seconds 2; Shot $h "02-ayarlar"; Keys $h 
 try { Keys $h "^n"; Start-Sleep -Seconds 2; Shot $h "03-olustur"; Keys $h "{ESC}" } catch { Write-Host "Oluştur: $_" }
 $p.CloseMainWindow() | Out-Null; $p.WaitForExit(15000) | Out-Null
 
-# --- 4-7: arşiv, sağ tık, ⋯ menüsü, test bildirimi ----------------------------------------------
+# --- 4-7: arşiv, sağ tık, arşiv bilgisi, test bildirimi ------------------------------------------
 $p = Start-Process -FilePath $Exe -ArgumentList "`"$archive`"" -PassThru
 $h = Wait-Window $p; Fit $h; Start-Sleep -Seconds 5
 Shot $h "04-arsiv"
 # Sağ tık menüsü (klavyeden Shift+F10)
 try { $el = Find $h "Oyuncu.cs"; (Act $el ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select(); $el.SetFocus(); Keys $h "+{F10}"; Start-Sleep -Seconds 1; Shot $h "05-sag-tik"; Keys $h "{ESC}" } catch { Write-Host "Sağ tık: $_" }
-try { Click $h "Diğer"; Start-Sleep -Seconds 1; Shot $h "06-menu"; Keys $h "{ESC}" } catch { Write-Host "Menü: $_" }
+try { Click $h "Arşiv bilgisi"; Start-Sleep -Seconds 1; Shot $h "06-bilgi"; Keys $h "{ESC}" } catch { Write-Host "Arşiv bilgisi: $_" }
 # Test bitince alttaki kısa bildirim
 try { Click $h "Test et"; Start-Sleep -Seconds 3; Shot $h "07-test" } catch { Write-Host "Test: $_" }
 $p.CloseMainWindow() | Out-Null; $p.WaitForExit(15000) | Out-Null
@@ -135,7 +135,7 @@ $p.CloseMainWindow() | Out-Null; $p.WaitForExit(15000) | Out-Null
 # --- 8: koyu tema, klasör ağacı ve tüm sütunlar açık (ayar dosyası elle yazılır) --------------------
 $settings = Join-Path $env:LOCALAPPDATA "AfuZip\settings.json"
 New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
-'{ "Theme": "Dark", "ShowFolderTree": true, "ShowRatioColumn": true, "ShowMethodColumn": true, "ShowPackedColumn": true }' | Set-Content -Encoding utf8 $settings
+'{ "Theme": "Dark", "ShowFolderTree": true, "ShowTypeColumn": true, "ShowRatioColumn": true, "ShowMethodColumn": true, "ShowPackedColumn": true }' | Set-Content -Encoding utf8 $settings
 $p = Start-Process -FilePath $Exe -ArgumentList "`"$archive`"" -PassThru
 $h = Wait-Window $p; Fit $h; Start-Sleep -Seconds 5
 try { Select-Entry $h "src"; Start-Sleep -Seconds 1; Shot $h "08-koyu" } catch { Write-Host "Koyu: $_"; Shot $h "08-koyu" }

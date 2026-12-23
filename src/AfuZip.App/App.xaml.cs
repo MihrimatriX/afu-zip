@@ -14,7 +14,7 @@ using Microsoft.Windows.AppNotifications;
 namespace AfuZip.App;
 
 /// <summary>
-/// İki tür pencere: arşivlerin açıldığı ana pencere ve sağ tık işleri (buraya çıkar, sıkıştır) için küçük
+/// İki tür pencere: arşivlerin açıldığı ana pencere ve süren işleri (çıkarma, sıkıştırma) gösteren küçük
 /// ilerleme penceresi. İkisi de gerektiğinde oluşturulur; hiçbiri açık değilse uygulama kapanır.
 /// </summary>
 public partial class App : Application
@@ -211,8 +211,18 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Ana pencereden başlayan uzun işler (arşiv oluşturma) da ilerleme penceresinde görünür.</summary>
-    internal static void ShowJob(ShellJob job) => ((App)Current).StartJob(job);
+    /// <summary>
+    /// Ana pencereden başlayan iş kısa sürede bitmezse ilerleme penceresinde görünür; anlık işler (küçük arşivden
+    /// silme) pencere açıp kapatmaz, sonucu ana penceredeki bildirim söyler.
+    /// </summary>
+    internal static async void ShowJob(ShellJob job)
+    {
+        do
+            await Task.WhenAny(job.Task.Completion, Task.Delay(400));
+        while (job.Task.IsActive && Dialogs.IsOpen); // parola soruluyor: üstüne pencere açılmaz
+        if (job.Task.IsActive)
+            ((App)Current).StartJob(job);
+    }
 
     private void StartJob(ShellJob job)
     {
