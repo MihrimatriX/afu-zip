@@ -82,7 +82,7 @@ jobs:
         shell: pwsh
         run: ./tools/package.ps1 -Platform ${{ matrix.platform }} -Version ${{ steps.version.outputs.version }}
 
-      # İndirilecek kurulum programının kendisi: kur, sağ tık komutuyla arşiv çıkar, kaldır. (ARM64 bu makinede çalışmaz.)
+      # İndirilecek kurulum programının kendisi: kur, sağ tık komutuyla arşiv çıkar, pencereyi fareyle dene, kaldır. (ARM64 bu makinede çalışmaz.)
       - name: Paketi dene
         if: matrix.platform == 'x64'
         shell: pwsh
@@ -100,9 +100,11 @@ jobs:
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "Uygulama 2 dakikada kapanmadı" }
           if (-not (Test-Path "$env:RUNNER_TEMP\deneme\paket\kaynak\not.txt")) { throw "Çıkarılan dosya yok (çıkış kodu $($p.ExitCode))" }
 
+          ./tools/window-check.ps1 -App "$app\AfuZip.exe"
+
           $p = Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Kaldırma çıkış kodu $($p.ExitCode)" }
-          Write-Host "Kurulum, sağ tıkla çıkarma ve kaldırma çalıştı"
+          Write-Host "Kurulum, sağ tıkla çıkarma, pencere ve kaldırma çalıştı"
 
       # archive: false → tarayıcıdan indirilen dosya zip içinde zip değil, doğrudan kurulum programı ya da paket olur.
       - name: Kurulum programını yükle

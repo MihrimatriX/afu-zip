@@ -256,7 +256,7 @@ public partial class App : Application
             _lastActive = _progress;
         };
         _main = window;
-        window.Activate();
+        window.Open();
         return window;
     }
 
