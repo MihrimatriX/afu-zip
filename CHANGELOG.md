@@ -2,7 +2,7 @@
 
 Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/).
 
-## [Yayınlanmadı]
+## [0.8.0] - 2026-12-23
 
 ### Eklendi
 - İkinci arşiv motoru da pakette: 7-Zip ZS 26.05 (`7z-zs.dll`). Zstandard, Fast LZMA2, Brotli, LZ4, LZ5, Lizard ve tar.zst
@@ -118,6 +118,7 @@ Sürümler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasın
 
 İlk yayın: okuma, çıkarma, oluşturma ve düzenleme (Faz 0, 1, 3).
 
+[0.8.0]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.8.0
 [0.7.1]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MihrimatriX/afu-zip/releases/tag/v0.6.0

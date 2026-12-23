@@ -77,7 +77,7 @@ Başka bir DLL denemek için `AFUZIP_7Z_DLL` ve `AFUZIP_7Z_ZS_DLL` ortam değiş
 
 | Ne zaman | İş akışı | Sonuç |
 | --- | --- | --- |
-| Herhangi bir dala kod gönderilince | [`package`](https://github.com/MihrimatriX/afu-zip/actions/workflows/package.yml) | Testler geçerse x64 ve ARM64 için kurulum programı ve taşınabilir zip; çalışmanın sayfasında "Artifacts" altında, 30 gün (indirmek için GitHub girişi gerekir). Sürüm: `0.7.1-dev.42` |
+| Herhangi bir dala kod gönderilince | [`package`](https://github.com/MihrimatriX/afu-zip/actions/workflows/package.yml) | Testler geçerse x64 ve ARM64 için kurulum programı ve taşınabilir zip; çalışmanın sayfasında "Artifacts" altında, 30 gün (indirmek için GitHub girişi gerekir). Sürüm: `0.8.0-dev.42` |
 | `Directory.Build.props` içindeki `<Version>` yükseltilip main'e gönderilince | [`release`](https://github.com/MihrimatriX/afu-zip/actions/workflows/release.yml) | Aynı paketler [Releases](https://github.com/MihrimatriX/afu-zip/releases) sayfasında yayınlanır |
 
 İkisi de aynı betiği kullanır; paketi kendi bilgisayarınızda da yapabilirsiniz (CMake, MSVC ve Inno Setup 6 gerekir):
