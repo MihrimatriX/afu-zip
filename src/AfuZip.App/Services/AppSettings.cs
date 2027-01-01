@@ -10,6 +10,12 @@ public enum ThemeChoice
     Dark,
 }
 
+public enum UiDensity
+{
+    Compact,
+    Normal,
+}
+
 public enum ExtractHereMode
 {
     /// <summary>Tek kök klasör varsa doğrudan, yoksa arşiv adıyla klasöre.</summary>
@@ -21,8 +27,9 @@ public enum ExtractHereMode
 public sealed class AppSettings
 {
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+    public UiDensity Density { get; set; } = UiDensity.Compact;
     public bool ShowFolderTree { get; set; } = true;
-    public double TreeWidth { get; set; } = 220;
+    public double TreeWidth { get; set; } = 196;
     public string DefaultPreset { get; set; } = "balanced";
     public bool OpenArchiveWhenCreated { get; set; } = true;
     public ExtractHereMode ExtractHere { get; set; } = ExtractHereMode.Smart;

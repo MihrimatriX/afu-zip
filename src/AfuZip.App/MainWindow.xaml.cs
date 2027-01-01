@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleArea);
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
         AppIcon.Apply(AppWindow);
         if (AppIcon.SmallPngPath is { } png)
             TitleIcon.Source = new BitmapImage(new Uri(png));
@@ -46,6 +46,7 @@ public sealed partial class MainWindow : Window
         Root.KeyboardAccelerators.Add(Accelerator(VirtualKeyModifiers.Control, (VirtualKey)188, OpenSettings)); // Ctrl+,
 
         WindowTheme.Apply(this);
+        ApplyDensity();
         SettingsStore.Changed += OnSettingsChanged;
         Root.Loaded += (_, _) =>
         {
@@ -96,7 +97,17 @@ public sealed partial class MainWindow : Window
         Activate();
     }
 
-    private void OnSettingsChanged() => WindowTheme.Apply(this);
+    private void OnSettingsChanged()
+    {
+        WindowTheme.Apply(this);
+        ApplyDensity();
+    }
+
+    private void ApplyDensity()
+    {
+        var key = SettingsStore.Current.Density == UiDensity.Compact ? "CompactRowStyle" : "NormalRowStyle";
+        RecentList.ItemContainerStyle = (Style)Application.Current.Resources[key];
+    }
 
     /// <summary>
     /// Alt ortada birkaç saniyelik bildirim. Hatalar ve düğmesi olan bildirimler daha uzun kalır.
@@ -336,6 +347,8 @@ public sealed partial class MainWindow : Window
         if (e.ClickedItem is RecentItem recent)
             await ViewModel.OpenAsync(recent.Path);
     }
+
+    private void OnClearRecentClick(object sender, RoutedEventArgs e) => ViewModel.ClearRecent();
 
     private async Task PickAndOpenAsync()
     {

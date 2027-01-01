@@ -1,4 +1,4 @@
-﻿# Ana pencere denetimi: başlık çubuğu her yerinden sürüklüyor mu, kenarlardan boyutlanıyor mu, son yerini ve boyunu
+# Ana pencere denetimi: başlık çubuğu her yerinden sürüklüyor mu, kenarlardan boyutlanıyor mu, son yerini ve boyunu
 # hatırlıyor mu. Derlenmiş uygulamayı açar, Windows'un gördüğü alanları okur ve gerçek fareyle dener.
 #
 #   ./tools/window-check.ps1 -App artifacts/package/win-x64/AfuZip/AfuZip.exe
@@ -126,6 +126,14 @@ function Get-Hit([double]$X, [double]$Y) {
   $r = [Win]::Bounds($window); $scale = [Win]::GetDpiForWindow($window) / 96
   [Win]::Hit($window, $(if ($X -ge 0) { $r.L } else { $r.R }) + [int]($X * $scale), $r.T + [int]($Y * $scale))
 }
+# UI Automation öğesinin tam merkezinde hit-test yapar (düğme boyu veya sekme genişliği değişse de doğru noktaya bakar).
+function Get-ElementHit([string]$Property, [string]$Value) {
+  $condition = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::$Property), $Value
+  $el = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', $condition)
+  if (-not $el) { throw "Öğe bulunamadı: $Value" }
+  $b = $el.Current.BoundingRectangle
+  [Win]::Hit($window, [int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
+}
 function Test-Caption([string]$What, [double[]]$Xs, [double[]]$Ys) {
   $bad = foreach ($y in $Ys) { foreach ($x in $Xs) { $hit = Get-Hit $x $y; if ($hit -ne 2) { "($x,$y)=$hit" } } }
   Test-That "$What pencereyi sürükler" (-not $bad) ($bad -join ' ')
@@ -157,8 +165,9 @@ try {
   $middle = ($width / $scale) / 2
   Write-Host "Pencere: $(Get-Bounds), ölçek %$([int]($scale * 100))"
   Save-Shot 'pencere-baslangic'
-  Test-Caption 'Sekme yokken başlık çubuğu' (24, 70, 200, $middle, -260) (6, 14, 24, 36, 45)
-  Test-That 'Ayarlar düğmesi tıklanır' ((Get-Hit -174 24) -eq 1) "$(Get-Hit -174 24)"
+  Test-Caption 'Sekme yokken başlık çubuğu' (24, 70, 200, $middle, -260) (6, 14, 22, 32)
+  $settingsHit = Get-ElementHit NameProperty 'Ayarlar'
+  Test-That 'Ayarlar düğmesi tıklanır' ($settingsHit -eq 1) "$settingsHit"
   $edges = @{ sol = @(10, ($r.L + 3), ($r.T + $height / 2)); 'sağ' = @(11, ($r.R - 4), ($r.T + $height / 2))
               alt = @(15, ($r.L + $width / 2), ($r.B - 4)); 'üst' = @(12, ($r.L + $width / 2), ($r.T + 1)); 'köşe' = @(17, ($r.R - 4), ($r.B - 4)) }
   foreach ($edge in $edges.GetEnumerator()) {
@@ -168,24 +177,24 @@ try {
 
   # Açıkken sekme gelir ve gider: alanlar yenilenir
   Invoke-Button NameProperty 'Ayarlar'
-  Test-That 'Yeni açılan sekme tıklanır' ((Get-Hit 100 30) -eq 1) "$(Get-Hit 100 30)"
-  Test-Caption 'Sekme açılınca boş alan' (24, 400, -260) (6, 24, 45)
+  Test-That 'Yeni açılan sekme tıklanır' ((Get-Hit 100 24) -eq 1) "$(Get-Hit 100 24)"
+  Test-Caption 'Sekme açılınca boş alan' (24, 400, -260) (6, 19, 32)
   Invoke-Button AutomationIdProperty 'CloseButton'
-  Test-Caption 'Sekme kapanınca başlık çubuğu' (24, 100, 200, -260) (6, 24, 45)
+  Test-Caption 'Sekme kapanınca başlık çubuğu' (24, 100, 200, -260) (6, 19, 32)
 
   if ($NoMouse) {
     [void][Win]::SetWindowPos($window, [IntPtr]::Zero, $r.L + 40, $r.T + 30, $width - 160, $height - 90, 0x14)
   } else {
-    [Win]::Drag($r.L + $width / 2, $r.T + [int](20 * $scale), 40, 30); Start-Sleep -Milliseconds 400
+    [Win]::Drag($r.L + $width / 2, $r.T + [int](19 * $scale), 40, 30); Start-Sleep -Milliseconds 400
     Test-That 'Fareyle sürüklenir' ((Get-Bounds) -eq "$($r.L + 40),$($r.T + 30) ${width}x$height") "$(Get-Bounds)"
     $r = [Win]::Bounds($window)
     [Win]::Drag($r.R - 4, $r.B - 4, -160, -90); Start-Sleep -Milliseconds 400
     Test-That 'Fareyle köşeden boyutlanır' ((Get-Bounds) -eq "$($r.L),$($r.T) $($width - 160)x$($height - 90)") "$(Get-Bounds)"
     $r = [Win]::Bounds($window)
-    [Win]::DoubleClick($r.L + 300, $r.T + [int](20 * $scale)); Start-Sleep -Milliseconds 900
+    [Win]::DoubleClick($r.L + 300, $r.T + [int](19 * $scale)); Start-Sleep -Milliseconds 900
     Test-That 'Çift tıklayınca büyür' ([Win]::IsZoomed($window))
     $z = [Win]::Bounds($window)
-    [Win]::DoubleClick($z.L + 400, $z.T + [int](28 * $scale)); Start-Sleep -Milliseconds 900
+    [Win]::DoubleClick($z.L + 400, $z.T + [int](24 * $scale)); Start-Sleep -Milliseconds 900
     Test-That 'Çift tıklayınca eski boyuna döner' (-not [Win]::IsZoomed($window))
   }
   [void][Win]::SetWindowPos($window, [IntPtr]::Zero, 0, 0, 100, 100, 0x16); Start-Sleep -Milliseconds 300
@@ -205,11 +214,12 @@ try {
   Save-Shot 'pencere-arsiv'
   # "+" ile ayarlar düğmesinin arası; küçük ekranda pencere dar açılır, noktalar ona göre
   $r = [Win]::Bounds($window); $middle = (($r.R - $r.L) / $scale) / 2
-  Test-Caption 'Sekme varken boş alan' (24, 280, $middle, -260) (6, 14, 24, 36, 45)
-  Test-That 'Sekme tıklanır' ((Get-Hit 100 30) -eq 1) "$(Get-Hit 100 30)"
-  Test-That '"+" düğmesi tıklanır' ((Get-Hit 220 32) -eq 1) "$(Get-Hit 220 32)"
+  Test-Caption 'Sekme varken boş alan' (24, 280, $middle, -260) (6, 14, 22, 32)
+  Test-That 'Sekme tıklanır' ((Get-Hit 100 24) -eq 1) "$(Get-Hit 100 24)"
+  $addHit = Get-ElementHit AutomationIdProperty 'AddButton'
+  Test-That '"+" düğmesi tıklanır' ($addHit -eq 1) "$addHit"
   [void][Win]::ShowWindow($window, 3); Start-Sleep -Milliseconds 700
-  Test-Caption 'Büyütülmüşken boş alan' (30, 280, 400, -260) (10, 24, 40)
+  Test-Caption 'Büyütülmüşken boş alan' (30, 280, 400, -260) (12, 22, 34)
   Stop-App
 
   # --- Büyütülmüş kapatıldı
@@ -224,7 +234,7 @@ try {
   $json.Window.X = 30000; $json.Window.Y = -9000
   [IO.File]::WriteAllText($settings, ($json | ConvertTo-Json -Depth 5))
   Start-App
-  Test-Caption 'Ekran dışında kapatılmışsa görünür açılır;' (24, 400) (14, 36)
+  Test-Caption 'Ekran dışında kapatılmışsa görünür açılır;' (24, 400) (14, 30)
   Stop-App
 }
 finally {

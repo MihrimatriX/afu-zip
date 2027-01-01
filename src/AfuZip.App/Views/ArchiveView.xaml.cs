@@ -18,9 +18,9 @@ public sealed partial class ArchiveView : UserControl
     /// <summary>Uygulamanın kendi sürüklemesi: listeye veya pencereye geri bırakılınca "ekle/aç" sayılmasın.</summary>
     internal const string InternalDragFormat = "AfuZip.InternalDrag";
 
-    private const double MinTreeWidth = 140;
-    private const double MaxTreeWidth = 480;
-    private const double MinListWidth = 420; // liste bundan dar kalacaksa ağaç gizlenir
+    private const double MinTreeWidth = 136;
+    private const double MaxTreeWidth = 440;
+    private const double MinListWidth = 380; // liste bundan dar kalacaksa ağaç gizlenir
 
     private readonly Func<nint> _windowHandle;
     private bool _closed;
@@ -596,26 +596,96 @@ public sealed partial class ArchiveView : UserControl
             await AddWithConfirmationAsync(paths);
     }
 
-    // --- Yerleşim: klasör ağacı ve sütunlar --------------------------------------------------------
+    // --- Yerleşim: yoğunluk, klasör ağacı ve sütunlar ---------------------------------------------
 
     private void ApplyLayout()
     {
         if (_closed)
             return;
+        ApplyDensity();
         LayOutTree();
         UpdateColumns(ListPane.ActualWidth);
     }
 
-    /// <summary>Dar pencerede ağaç gizlenir, liste okunur kalır.</summary>
+    /// <summary>Kompakt ve normal görünüm yoğunluğu: araç çubukları, liste satırları ve başlık hizası birlikte değişir.</summary>
+    private void ApplyDensity()
+    {
+        var settings = SettingsStore.Current;
+        var compact = settings.Density == UiDensity.Compact;
+        var resources = Application.Current.Resources;
+
+        NavBarRow.Height = new GridLength(compact ? 36 : 42);
+        CommandBarRow.Height = new GridLength(compact ? 36 : 42);
+        HeaderRow.Height = new GridLength(compact ? 26 : 28);
+        StatusBarRow.Height = new GridLength(compact ? 24 : 28);
+
+        AddressBar.Height = compact ? 28 : 32;
+        AddressBreadcrumb.FontSize = compact ? 13 : 14;
+        SearchBox.TextBoxStyle = (Style)resources[compact ? "CompactSearchTextBoxStyle" : "NormalSearchTextBoxStyle"];
+
+        var iconStyle = (Style)resources[compact ? "CompactIconButtonStyle" : "IconButtonStyle"];
+        BackButton.Style = iconStyle;
+        ForwardButton.Style = iconStyle;
+        UpButton.Style = iconStyle;
+        ColumnsButton.Style = iconStyle;
+
+        var actionHeight = compact ? 28 : 32;
+        ExtractButton.Height = actionHeight;
+        ExtractMenuButton.Height = actionHeight;
+        ExtractButton.Padding = compact ? new Thickness(10, 0, 10, 0) : new Thickness(12, 0, 12, 0);
+        ExtractButtonText.FontSize = compact ? 13 : 14;
+
+        var toolbarStyle = (Style)resources[compact ? "CompactToolbarButtonStyle" : "NormalToolbarButtonStyle"];
+        AddButton.Style = toolbarStyle;
+        DeleteButton.Style = toolbarStyle;
+        TestButton.Style = toolbarStyle;
+        InfoButton.Style = toolbarStyle;
+
+        TreeToggleButton.IsChecked = settings.ShowFolderTree;
+        TreeToggleButton.Height = compact ? 26 : 28;
+        TreeToggleButton.Width = compact ? 28 : 32;
+
+        DensityToggleButton.IsChecked = compact;
+        DensityToggleButton.Height = compact ? 26 : 28;
+        DensityLabel.Text = compact ? "Kompakt" : "Normal";
+        ToolTipService.SetToolTip(DensityToggleButton, compact
+            ? "Kompakt görünüm açık — Normal görünüme geçmek için tıklayın"
+            : "Normal görünüm — Kompakt görünüme geçmek için tıklayın");
+
+        HeaderGrid.Padding = compact ? new Thickness(10, 0, 10, 0) : new Thickness(14, 0, 12, 0);
+        EntriesList.ItemContainerStyle = (Style)resources[compact ? "CompactRowStyle" : "NormalRowStyle"];
+        FolderList.ItemContainerStyle = (Style)resources[compact ? "CompactFolderRowStyle" : "NormalFolderRowStyle"];
+    }
+
+    private void OnTreeToggleClick(object sender, RoutedEventArgs e) =>
+        SettingsStore.Update(x => x.ShowFolderTree = TreeToggleButton.IsChecked == true);
+
+    private void OnDensityToggleClick(object sender, RoutedEventArgs e) =>
+        SettingsStore.Update(x => x.Density = DensityToggleButton.IsChecked == true ? UiDensity.Compact : UiDensity.Normal);
+
+    private void OnColumnsClick(object sender, RoutedEventArgs e) =>
+        ColumnMenu.ShowAt(ColumnsButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+        {
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight,
+        });
+
+    /// <summary>Dar pencerede ağaç ve ikincil düğme etiketleri gizlenir; liste ve komutlar okunur kalır.</summary>
     private void LayOutTree()
     {
         var settings = SettingsStore.Current;
+        var compact = settings.Density == UiDensity.Compact;
         var width = Math.Clamp(settings.TreeWidth, MinTreeWidth, MaxTreeWidth);
         var total = Root.ActualWidth;
         var visible = settings.ShowFolderTree && (total <= 0 || total - width >= MinListWidth);
         TreeColumn.Width = new GridLength(visible ? width : 0);
         FolderList.Visibility = TreeSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        SearchColumn.Width = new GridLength(total is > 0 and < 760 ? 160 : 240);
+        SearchColumn.Width = new GridLength(total is > 0 and < 720 ? 148 : compact ? 210 : 230);
+
+        DensityLabel.Visibility = total <= 0 || total >= 780 ? Visibility.Visible : Visibility.Collapsed;
+        var showSecondaryLabels = total <= 0 || total >= 660;
+        TestLabel.Visibility = showSecondaryLabels ? Visibility.Visible : Visibility.Collapsed;
+        InfoLabel.Visibility = showSecondaryLabels ? Visibility.Visible : Visibility.Collapsed;
+        DeleteLabel.Visibility = total <= 0 || total >= 580 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnBodySizeChanged(object sender, SizeChangedEventArgs e)
@@ -634,15 +704,15 @@ public sealed partial class ArchiveView : UserControl
     // Explorer'daki sıra. Ad her zaman vardır ve kalan yeri kaplar; Grid sütunu = sıra + 1.
     private static readonly ListColumn[] Columns =
     [
-        new("Modified", "Değiştirme tarihi", 140, 80, 1, s => s.ShowModifiedColumn, (s, on) => s.ShowModifiedColumn = on),
-        new("Type", "Tür", 150, 60, 2, s => s.ShowTypeColumn, (s, on) => s.ShowTypeColumn = on),
-        new("Size", "Boyut", 92, 64, 0, _ => true),
-        new("PackedSize", "Sıkıştırılmış boyut", 104, 64, 5, s => s.ShowPackedColumn, (s, on) => s.ShowPackedColumn = on),
-        new("Ratio", "Oran", 68, 56, 3, s => s.ShowRatioColumn, (s, on) => s.ShowRatioColumn = on),
-        new("Method", "Yöntem", 130, 64, 4, s => s.ShowMethodColumn, (s, on) => s.ShowMethodColumn = on),
+        new("Modified", "Değiştirme tarihi", 128, 80, 1, s => s.ShowModifiedColumn, (s, on) => s.ShowModifiedColumn = on),
+        new("Type", "Tür", 132, 60, 2, s => s.ShowTypeColumn, (s, on) => s.ShowTypeColumn = on),
+        new("Size", "Boyut", 84, 60, 0, _ => true),
+        new("PackedSize", "Sıkıştırılmış boyut", 96, 60, 5, s => s.ShowPackedColumn, (s, on) => s.ShowPackedColumn = on),
+        new("Ratio", "Oran", 58, 50, 3, s => s.ShowRatioColumn, (s, on) => s.ShowRatioColumn = on),
+        new("Method", "Yöntem", 116, 64, 4, s => s.ShowMethodColumn, (s, on) => s.ShowMethodColumn = on),
     ];
 
-    private const double MinNameWidth = 200;
+    private const double MinNameWidth = 180;
     private double[] _columnWidths = new double[Columns.Length]; // 0: gizli
 
     private void BuildColumns()
@@ -755,23 +825,54 @@ public sealed partial class ArchiveView : UserControl
         }
     }
 
-    /// <summary>Arşiv bilgisi, düğmesinin altında küçük bir pencerede.</summary>
+    /// <summary>Arşiv bilgisi, düğmesinin altında düzenli bir tabloda.</summary>
     private void OnShowInfo(object sender, RoutedEventArgs e)
     {
-        var panel = new StackPanel { Spacing = 8, MaxWidth = 380 };
+        var resources = Application.Current.Resources;
+        var panel = new StackPanel { Spacing = 8, MinWidth = 240, MaxWidth = 360 };
         panel.Children.Add(new TextBlock
         {
             Text = ViewModel.Title,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Style = (Style)resources["BodyStrongTextBlockStyle"],
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        panel.Children.Add(new TextBlock
+
+        var table = new Grid { ColumnSpacing = 16, RowSpacing = 4 };
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var labelStyle = (Style)resources["NoteLineStyle"];
+        for (var i = 0; i < ViewModel.ArchiveInfoRows.Count; i++)
         {
-            Text = ViewModel.ArchiveInfo,
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true,
-        });
+            var (label, value) = ViewModel.ArchiveInfoRows[i];
+            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var left = new TextBlock { Text = label, Style = labelStyle };
+            var right = new TextBlock
+            {
+                Text = value,
+                FontSize = 12.5,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetRow(left, i);
+            Grid.SetRow(right, i);
+            Grid.SetColumn(right, 1);
+            table.Children.Add(left);
+            table.Children.Add(right);
+        }
+        panel.Children.Add(table);
+
+        if (ViewModel.ArchiveWarnings.Count > 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = string.Join("\n", ViewModel.ArchiveWarnings.Select(w => $"⚠ {w}")),
+                Style = (Style)resources["CautionTextStyle"],
+                IsTextSelectionEnabled = true,
+            });
+        }
+
         new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft }
             .ShowAt(InfoButton);
     }

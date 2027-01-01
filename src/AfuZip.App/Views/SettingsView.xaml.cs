@@ -13,6 +13,7 @@ namespace AfuZip.App.Views;
 public sealed partial class SettingsView : UserControl
 {
     private readonly SevenZipEngine _engine;
+    private bool _syncing;
 
     public SettingsView(SevenZipEngine engine)
     {
@@ -20,8 +21,7 @@ public sealed partial class SettingsView : UserControl
         InitializeComponent();
 
         var s = SettingsStore.Current;
-        ThemeBox.SelectedIndex = (int)s.Theme;
-        TreeToggle.IsOn = s.ShowFolderTree;
+        SyncAppearance();
         foreach (var preset in CompressionPreset.All)
             PresetBox.Items.Add(preset.DisplayName);
         PresetBox.SelectedIndex = Math.Max(0, CompressionPreset.All.ToList().FindIndex(p => p.Id == s.DefaultPreset));
@@ -37,8 +37,21 @@ public sealed partial class SettingsView : UserControl
             AboutIcon.Source = new BitmapImage(new Uri(png));
 
         // Olaylar ilk değerler atandıktan sonra bağlanır; yoksa açılışta her biri "değişti" sayılırdı.
-        ThemeBox.SelectionChanged += (_, _) => SettingsStore.Update(x => x.Theme = (ThemeChoice)ThemeBox.SelectedIndex);
-        TreeToggle.Toggled += (_, _) => SettingsStore.Update(x => x.ShowFolderTree = TreeToggle.IsOn);
+        ThemeBox.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing && ThemeBox.SelectedIndex >= 0)
+                SettingsStore.Update(x => x.Theme = (ThemeChoice)ThemeBox.SelectedIndex);
+        };
+        DensityBox.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing && DensityBox.SelectedIndex >= 0)
+                SettingsStore.Update(x => x.Density = (UiDensity)DensityBox.SelectedIndex);
+        };
+        TreeToggle.Toggled += (_, _) =>
+        {
+            if (!_syncing)
+                SettingsStore.Update(x => x.ShowFolderTree = TreeToggle.IsOn);
+        };
         PresetBox.SelectionChanged += (_, _) =>
         {
             SettingsStore.Update(x => x.DefaultPreset = SelectedPreset.Id, notify: false);
@@ -61,6 +74,23 @@ public sealed partial class SettingsView : UserControl
             Directory.CreateDirectory(AppLog.Folder);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppLog.Folder}\"") { UseShellExecute = true });
         };
+
+        Loaded += (_, _) =>
+        {
+            SyncAppearance();
+            SettingsStore.Changed += SyncAppearance;
+        };
+        Unloaded += (_, _) => SettingsStore.Changed -= SyncAppearance;
+    }
+
+    private void SyncAppearance()
+    {
+        var s = SettingsStore.Current;
+        _syncing = true;
+        ThemeBox.SelectedIndex = (int)s.Theme;
+        DensityBox.SelectedIndex = (int)s.Density;
+        TreeToggle.IsOn = s.ShowFolderTree;
+        _syncing = false;
     }
 
     private static string Version =>

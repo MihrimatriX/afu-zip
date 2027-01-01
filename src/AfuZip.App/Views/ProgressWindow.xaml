@@ -17,66 +17,72 @@
             <ItemsControl x:Name="JobList" ItemsSource="{x:Bind Jobs}" VerticalAlignment="Top" SizeChanged="OnContentSizeChanged" IsTabStop="False">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ShellJob">
-                        <Grid Padding="20,12,20,14" ColumnSpacing="8" RowSpacing="6">
+                        <Grid Padding="16,10,16,12" ColumnSpacing="8" RowSpacing="5"
+                              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="32" />
+                                <RowDefinition Height="26" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <TextBlock Text="{x:Bind Headline, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="NoWrap"
+                            <TextBlock Text="{x:Bind Headline, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="13.5" TextWrapping="NoWrap"
                                        TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Headline, Mode=OneWay}" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,-8,0">
+                            <TextBlock Grid.Column="1" Text="{x:Bind Task.PercentText, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="13"
+                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"
+                                       Visibility="{x:Bind HasPercent, Mode=OneWay}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,-4,0">
                                 <Button ToolTipService.ToolTip="Duraklat" AutomationProperties.Name="Duraklat" Click="OnPause" Tag="{x:Bind}"
-                                        Style="{StaticResource IconButtonStyle}" Visibility="{x:Bind Task.CanPause, Mode=OneWay}">
-                                    <FontIcon Glyph="&#xE769;" FontSize="14" />
+                                        Style="{StaticResource CompactIconButtonStyle}" Visibility="{x:Bind Task.CanPause, Mode=OneWay}">
+                                    <FontIcon Glyph="&#xE769;" FontSize="13" />
                                 </Button>
                                 <Button ToolTipService.ToolTip="Devam et" AutomationProperties.Name="Devam et" Click="OnResume" Tag="{x:Bind}"
-                                        Style="{StaticResource IconButtonStyle}" Visibility="{x:Bind Task.CanResume, Mode=OneWay}">
-                                    <FontIcon Glyph="&#xE768;" FontSize="14" />
+                                        Style="{StaticResource CompactIconButtonStyle}" Visibility="{x:Bind Task.CanResume, Mode=OneWay}">
+                                    <FontIcon Glyph="&#xE768;" FontSize="13" />
                                 </Button>
                                 <Button ToolTipService.ToolTip="İptal et" AutomationProperties.Name="İptal et" Click="OnCancel" Tag="{x:Bind}"
-                                        Style="{StaticResource IconButtonStyle}" Visibility="{x:Bind Task.IsActive, Mode=OneWay}">
-                                    <FontIcon Glyph="&#xE711;" FontSize="14" />
+                                        Style="{StaticResource CompactIconButtonStyle}" Visibility="{x:Bind Task.IsActive, Mode=OneWay}">
+                                    <FontIcon Glyph="&#xE711;" FontSize="13" />
                                 </Button>
                             </StackPanel>
 
-                            <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Maximum="100" Value="{x:Bind Task.Percent, Mode=OneWay}"
+                            <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Maximum="100" Value="{x:Bind Task.Percent, Mode=OneWay}"
                                          IsIndeterminate="{x:Bind Task.IsIndeterminate, Mode=OneWay}" ShowPaused="{x:Bind IsPaused, Mode=OneWay}"
                                          AutomationProperties.Name="{x:Bind Headline, Mode=OneWay}" Visibility="{x:Bind IsNotFailed, Mode=OneWay}" />
 
-                            <!-- O anki dosya: adı başta, klasörü soluk. En az iki satırlık yer: dosya satırı gelip gidince pencere oynamaz. -->
-                            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="4" Margin="0,2,0,0" MinHeight="44" Visibility="{x:Bind IsNotFailed, Mode=OneWay}">
-                                <Grid Height="20" ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind FilePath, Mode=OneWay}" Visibility="{x:Bind HasFile, Mode=OneWay}">
+                            <!-- O anki dosya: adı başta, klasörü soluk. Sabit en az yükseklik: satır gelip gidince pencere oynamaz. -->
+                            <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Spacing="3" Margin="0,2,0,0" MinHeight="38" Visibility="{x:Bind IsNotFailed, Mode=OneWay}">
+                                <Grid Height="18" ColumnSpacing="6" ToolTipService.ToolTip="{x:Bind FilePath, Mode=OneWay}" Visibility="{x:Bind HasFile, Mode=OneWay}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="14" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Image Source="{x:Bind FileIcon, Mode=OneWay}" Width="16" Height="16" />
-                                    <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                    <Image Source="{x:Bind FileIcon, Mode=OneWay}" Width="14" Height="14" />
+                                    <TextBlock Grid.Column="1" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                         <Run Text="{x:Bind FileName, Mode=OneWay}" />
+                                        <Run Text=" " />
                                         <Run Text="{x:Bind FileFolder, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </TextBlock>
                                 </Grid>
-                                <TextBlock Text="{x:Bind Task.StatusText, Mode=OneWay}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                                <TextBlock Text="{x:Bind Task.StatusText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
 
                             <!-- Hata: tam metin seçilip kopyalanabilir; pencere kendiliğinden kapanmaz -->
-                            <Grid Grid.Row="3" Grid.ColumnSpan="2" Padding="12,10" ColumnSpacing="12" CornerRadius="4" Visibility="{x:Bind IsFailed, Mode=OneWay}"
+                            <Grid Grid.Row="3" Grid.ColumnSpan="3" Padding="10,8" ColumnSpacing="10" CornerRadius="4" Visibility="{x:Bind IsFailed, Mode=OneWay}"
                                   Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
                                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xEB90;" FontSize="16" Margin="0,2,0,0" VerticalAlignment="Top" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                                <TextBlock Grid.Column="1" Text="{x:Bind Task.Message, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                <FontIcon Glyph="&#xEB90;" FontSize="15" Margin="0,2,0,0" VerticalAlignment="Top" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                <TextBlock Grid.Column="1" FontSize="12.5" Text="{x:Bind Task.Message, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                             </Grid>
                         </Grid>
                     </DataTemplate>
@@ -85,14 +91,14 @@
         </ScrollViewer>
 
         <!-- Yalnızca birden çok iş varken ya da hata kalınca -->
-        <Grid x:Name="Footer" Grid.Row="1" Padding="20,10,20,14" ColumnSpacing="8" Visibility="Collapsed" SizeChanged="OnContentSizeChanged"
+        <Grid x:Name="Footer" Grid.Row="1" Padding="16,8,16,10" ColumnSpacing="8" Visibility="Collapsed" SizeChanged="OnContentSizeChanged"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="Summary" Style="{StaticResource NoteLineStyle}" />
-            <Button Grid.Column="1" Content="Kapat" MinWidth="96" Click="OnClose" />
+            <Button Grid.Column="1" Content="Kapat" MinWidth="84" Height="28" Padding="12,0" Click="OnClose" />
         </Grid>
     </Grid>
 </Window>

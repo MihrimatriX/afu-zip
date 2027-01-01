@@ -65,6 +65,21 @@ public sealed class RecentArchives
         return Items;
     }
 
+    public IReadOnlyList<RecentItem> Remove(string path)
+    {
+        if (_paths.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) > 0)
+            Save();
+        return Items;
+    }
+
+    public void Clear()
+    {
+        if (_paths.Count == 0)
+            return;
+        _paths.Clear();
+        Save();
+    }
+
     private void Save()
     {
         try

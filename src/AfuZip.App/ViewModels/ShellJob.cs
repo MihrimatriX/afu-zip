@@ -59,6 +59,7 @@ public sealed class ShellJob : ObservableObject
     public bool IsFailed => Task.State == ArchiveTaskState.Failed;
     public bool IsNotFailed => !IsFailed;
     public bool IsPaused => Task.State == ArchiveTaskState.Paused;
+    public bool HasPercent => IsNotFailed && !Task.IsIndeterminate && !string.IsNullOrEmpty(Task.PercentText);
 
     private void OnTaskChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -67,6 +68,8 @@ public sealed class ShellJob : ObservableObject
             foreach (var name in new[] { nameof(FilePath), nameof(HasFile), nameof(FileName), nameof(FileFolder), nameof(FileIcon) })
                 OnPropertyChanged(name);
         }
+        if (e.PropertyName is nameof(ArchiveTask.PercentText) or nameof(ArchiveTask.IsIndeterminate) or nameof(ArchiveTask.State))
+            OnPropertyChanged(nameof(HasPercent));
         if (e.PropertyName != nameof(ArchiveTask.State))
             return;
         foreach (var name in new[] { nameof(Headline), nameof(IsFailed), nameof(IsNotFailed), nameof(IsPaused) })
