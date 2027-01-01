@@ -15,8 +15,8 @@ namespace AfuZip.App.Views;
 /// </summary>
 public sealed partial class ProgressWindow : Window
 {
-    private const int WindowWidth = 480;
-    private const double MaxListHeight = 520; // sonrası kaydırılır
+    private const int WindowWidth = 430;
+    private const double MaxListHeight = 460; // sonrası kaydırılır
     private bool _closeConfirmed;
     private bool _dialogRoom;
     private bool _closed;
@@ -230,7 +230,7 @@ public sealed partial class ProgressWindow : Window
             return;
         var scale = GetDpiForWindow(Handle) / 96.0;
         // İçerik henüz ölçülmediyse (pencere yeni açılıyor) tek işin boyu.
-        var height = Math.Min(JobList.ActualHeight > 0 ? JobList.ActualHeight : 128, MaxListHeight)
+        var height = Math.Min(JobList.ActualHeight > 0 ? JobList.ActualHeight : 112, MaxListHeight)
                      + (Footer.Visibility == Visibility.Visible ? Footer.ActualHeight : 0);
         if (_dialogRoom)
             height = Math.Max(400, height);

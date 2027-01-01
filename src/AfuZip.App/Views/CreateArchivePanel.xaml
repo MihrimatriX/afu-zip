@@ -5,183 +5,201 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:AfuZip.App.ViewModels">
 
+    <UserControl.Resources>
+        <Thickness x:Key="TextBoxTopHeaderMargin">0,0,0,4</Thickness>
+        <Thickness x:Key="PasswordBoxTopHeaderMargin">0,0,0,4</Thickness>
+        <Thickness x:Key="ComboBoxTopHeaderMargin">0,0,0,4</Thickness>
+        <x:Double x:Key="ExpanderMinHeight">38</x:Double>
+        <Thickness x:Key="ExpanderContentPadding">12,10</Thickness>
+        <Thickness x:Key="ExpanderHeaderPadding">12,0,0,0</Thickness>
+    </UserControl.Resources>
+
     <!-- Sırayla: ne, nereye, nasıl. Teknik ayarların hepsi "Gelişmiş ayarlar"da. -->
-    <Grid RowSpacing="12">
-    <Grid.RowDefinitions>
-        <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
-    </Grid.RowDefinitions>
-    <ScrollViewer x:Name="Scroller" MaxHeight="640" Padding="0,0,16,0" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="Root" Spacing="16">
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer x:Name="Scroller" MaxHeight="520" Padding="0,0,12,0" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Root" Spacing="10">
 
-            <!-- Sıkıştırılacaklar: buraya dosya da bırakılabilir -->
-            <StackPanel Spacing="8" AllowDrop="True" DragOver="OnSourcesDragOver" Drop="OnSourcesDrop" Background="Transparent">
-                <Border Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
-                        BorderThickness="1" CornerRadius="4" MinHeight="72">
-                    <Grid>
-                        <TextBlock Text="Dosya ya da klasör ekleyin veya buraya sürükleyin" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Margin="16,0" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Visibility="{x:Bind ViewModel.HasNoSources, Mode=OneWay}" />
-                        <ListView ItemsSource="{x:Bind ViewModel.Sources}" MaxHeight="126" SelectionMode="None" Padding="0,2"
-                                  ItemContainerStyle="{StaticResource RowStyle}" AutomationProperties.Name="Sıkıştırılacaklar"
-                                  Visibility="{x:Bind ViewModel.HasSources, Mode=OneWay}">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:SourceRow">
-                                    <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind FullPath}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="16" />
-                                            <ColumnDefinition Width="Auto" MaxWidth="240" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Image Source="{x:Bind Icon}" Width="16" Height="16" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Folder}" Style="{StaticResource NoteLineStyle}" />
-                                        <Button Grid.Column="3" Style="{StaticResource IconButtonStyle}" Width="28" Height="24"
-                                                Click="OnRemoveSource" Tag="{x:Bind}" ToolTipService.ToolTip="Listeden çıkar"
-                                                AutomationProperties.Name="{x:Bind RemoveLabel}">
-                                            <FontIcon Glyph="&#xE711;" FontSize="10" />
-                                        </Button>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
+                <!-- Sıkıştırılacaklar: üstte özet ve ekleme düğmeleri, altta kompakt liste/bırakma alanı -->
+                <StackPanel Spacing="6" AllowDrop="True" DragOver="OnSourcesDragOver" Drop="OnSourcesDrop" Background="Transparent">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="Sıkıştırılacaklar" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind ViewModel.SourcesSummary, Mode=OneWay}" Style="{StaticResource NoteLineStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button x:Name="AddFilesButton" Content="Dosya ekle" Padding="8,3" FontSize="12" Click="OnAddFiles" />
+                            <Button Content="Klasör ekle" Padding="8,3" FontSize="12" Click="OnAddFolder" />
+                        </StackPanel>
                     </Grid>
-                </Border>
-                <Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="AddFilesButton" Content="Dosya ekle" Click="OnAddFiles" />
-                        <Button Content="Klasör ekle" Click="OnAddFolder" />
+                    <Border Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="4" MinHeight="44">
+                        <Grid>
+                            <TextBlock Text="Dosya ya da klasör ekleyin veya buraya sürükleyin" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Margin="12,10" TextWrapping="Wrap" Style="{StaticResource NoteTextStyle}"
+                                       Visibility="{x:Bind ViewModel.HasNoSources, Mode=OneWay}" />
+                            <ListView ItemsSource="{x:Bind ViewModel.Sources}" MaxHeight="96" SelectionMode="None" Padding="0,2"
+                                      ItemContainerStyle="{StaticResource CompactRowStyle}" AutomationProperties.Name="Sıkıştırılacaklar"
+                                      Visibility="{x:Bind ViewModel.HasSources, Mode=OneWay}">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SourceRow">
+                                        <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind FullPath}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="15" />
+                                                <ColumnDefinition Width="Auto" MaxWidth="220" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Image Source="{x:Bind Icon}" Width="15" Height="15" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{x:Bind Folder}" Style="{StaticResource NoteLineStyle}" />
+                                            <Button Grid.Column="3" Style="{StaticResource CompactIconButtonStyle}" Width="24" Height="22"
+                                                    Click="OnRemoveSource" Tag="{x:Bind}" ToolTipService.ToolTip="Listeden çıkar"
+                                                    AutomationProperties.Name="{x:Bind RemoveLabel}">
+                                                <FontIcon Glyph="&#xE711;" FontSize="9" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- Nereye -->
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="NameBox" Header="Arşivin adı" Text="{x:Bind ViewModel.TargetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Border Grid.Column="1" Height="32" Padding="9,0" CornerRadius="4" VerticalAlignment="Bottom"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                            <TextBlock Text="{x:Bind ViewModel.Extension, Mode=OneWay}" Style="{StaticResource NoteLineStyle}" FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind ViewModel.WillOverwrite, Mode=OneWay}">
+                        <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.OverwriteText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center" />
+                        <HyperlinkButton Content="{x:Bind ViewModel.FreeNameText, Mode=OneWay}" FontSize="12" Padding="4,1" Click="OnUseFreeName" />
                     </StackPanel>
-                    <TextBlock Text="{x:Bind ViewModel.SourcesSummary, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </Grid>
-            </StackPanel>
-
-            <!-- Nereye -->
-            <StackPanel Spacing="12">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="NameBox" Header="Arşivin adı" Text="{x:Bind ViewModel.TargetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.Extension, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,6"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind ViewModel.WillOverwrite, Mode=OneWay}">
-                    <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                    <TextBlock Text="{x:Bind ViewModel.OverwriteText, Mode=OneWay}" VerticalAlignment="Center" />
-                    <HyperlinkButton Content="{x:Bind ViewModel.FreeNameText, Mode=OneWay}" Padding="6,2" Click="OnUseFreeName" />
-                </StackPanel>
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox Header="Konum" Text="{x:Bind ViewModel.TargetFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button Grid.Column="1" Content="Gözat…" VerticalAlignment="Bottom" Click="OnBrowseTarget"
-                            AutomationProperties.Name="Konum için gözat" />
-                </Grid>
-            </StackPanel>
-
-            <!-- Nasıl: her seçenek seçili dosyalarla ne kadar yer ve süre gerekeceğini yanında söyler -->
-            <StackPanel Spacing="4">
-                <ComboBox Header="Sıkıştırma" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" PlaceholderText="Kendi ayarlarınız"
-                          ItemsSource="{x:Bind ViewModel.Presets}" SelectedIndex="{x:Bind ViewModel.SelectedPresetIndex, Mode=TwoWay}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PresetOption">
-                            <Grid ColumnSpacing="16">
-                                <TextBlock Text="{x:Bind Name}" />
-                                <TextBlock Text="{x:Bind Estimate, Mode=OneWay}" HorizontalAlignment="Right"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Text="{x:Bind ViewModel.PresetNote, Mode=OneWay}" Style="{StaticResource NoteTextStyle}" />
-            </StackPanel>
-
-            <StackPanel Spacing="8">
-                <CheckBox Content="Parola koy" IsChecked="{x:Bind ViewModel.UsePassword, Mode=TwoWay}"
-                          IsEnabled="{x:Bind ViewModel.CanEncrypt, Mode=OneWay}" />
-                <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.UsePassword, Mode=OneWay}">
-                    <Grid ColumnSpacing="12">
+                    <Grid ColumnSpacing="6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <PasswordBox Header="Parola" Password="{x:Bind ViewModel.Password, Mode=TwoWay}" />
-                        <PasswordBox Grid.Column="1" Header="Parola (tekrar)" Password="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}" />
+                        <TextBox Header="Konum" Text="{x:Bind ViewModel.TargetFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button Grid.Column="1" Content="Gözat…" VerticalAlignment="Bottom" Padding="10,5" Click="OnBrowseTarget"
+                                AutomationProperties.Name="Konum için gözat" />
                     </Grid>
-                    <CheckBox Content="Dosya adlarını da gizle" IsChecked="{x:Bind ViewModel.EncryptHeaders, Mode=TwoWay}"
-                              Visibility="{x:Bind ViewModel.CanEncryptHeaders, Mode=OneWay}" />
-                    <TextBlock Style="{StaticResource NoteTextStyle}" Text="Parolayı unutursanız arşiv açılamaz; AFU Zip onu hiçbir yere kaydetmez." />
                 </StackPanel>
+
+                <!-- Nasıl: her seçenek seçili dosyalarla ne kadar yer ve süre gerekeceğini yanında söyler -->
+                <StackPanel Spacing="3">
+                    <ComboBox Header="Sıkıştırma" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" PlaceholderText="Kendi ayarlarınız"
+                              ItemsSource="{x:Bind ViewModel.Presets}" SelectedIndex="{x:Bind ViewModel.SelectedPresetIndex, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PresetOption">
+                                <Grid ColumnSpacing="16">
+                                    <TextBlock Text="{x:Bind Name}" />
+                                    <TextBlock Text="{x:Bind Estimate, Mode=OneWay}" HorizontalAlignment="Right"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="{x:Bind ViewModel.PresetNote, Mode=OneWay}" Style="{StaticResource NoteTextStyle}" />
+                </StackPanel>
+
+                <StackPanel Spacing="6">
+                    <CheckBox Content="Parola koy" MinHeight="26" IsChecked="{x:Bind ViewModel.UsePassword, Mode=TwoWay}"
+                              IsEnabled="{x:Bind ViewModel.CanEncrypt, Mode=OneWay}" />
+                    <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.UsePassword, Mode=OneWay}">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <PasswordBox Header="Parola" Password="{x:Bind ViewModel.Password, Mode=TwoWay}" />
+                            <PasswordBox Grid.Column="1" Header="Parola (tekrar)" Password="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}" />
+                        </Grid>
+                        <CheckBox Content="Dosya adlarını da gizle" MinHeight="26" IsChecked="{x:Bind ViewModel.EncryptHeaders, Mode=TwoWay}"
+                                  Visibility="{x:Bind ViewModel.CanEncryptHeaders, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource NoteTextStyle}" Text="Parolayı unutursanız arşiv açılamaz; AFU Zip onu hiçbir yere kaydetmez." />
+                    </StackPanel>
+                </StackPanel>
+
+                <Expander Header="Gelişmiş ayarlar" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnSpacing="12" RowSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <ComboBox Header="Biçim" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Formats}"
+                                      SelectedIndex="{x:Bind ViewModel.SelectedFormatIndex, Mode=TwoWay}" />
+                            <ComboBox Grid.Column="1" Header="Yöntem" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Methods}"
+                                      SelectedIndex="{x:Bind ViewModel.MethodIndex, Mode=TwoWay}" />
+
+                            <Slider Grid.Row="1" Header="{x:Bind ViewModel.LevelHeader, Mode=OneWay}" Minimum="{x:Bind ViewModel.MinLevel, Mode=OneWay}" Maximum="{x:Bind ViewModel.MaxLevel, Mode=OneWay}"
+                                    StepFrequency="1" TickFrequency="1" SnapsTo="Ticks" TickPlacement="BottomRight"
+                                    Value="{x:Bind ViewModel.Level, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasLevels, Mode=OneWay}" />
+                            <ToggleSwitch Grid.Row="1" Grid.Column="1" Header="Tek blok (solid)"
+                                          ToolTipService.ToolTip="Dosyalar tek blokta sıkıştırılır: arşiv küçülür; içinden tek bir dosya çıkarmak yavaşlar."
+                                          IsOn="{x:Bind ViewModel.SolidOn, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanSolid, Mode=OneWay}" />
+
+                            <ComboBox Grid.Row="2" Header="{x:Bind ViewModel.DictionaryHeader, Mode=OneWay}" HorizontalAlignment="Stretch"
+                                      ItemsSource="{x:Bind ViewModel.Dictionaries}" SelectedIndex="{x:Bind ViewModel.DictionaryIndex, Mode=TwoWay}"
+                                      IsEnabled="{x:Bind ViewModel.HasDictionary, Mode=OneWay}"
+                                      ToolTipService.ToolTip="Birbirinden uzak tekrarlar da bulunur; büyük sözlük sıkıştırırken ve açarken bellek ister. Veriden ya da boş bellekten büyüğü ayrılmaz." />
+                            <NumberBox Grid.Row="2" Grid.Column="1" Header="{x:Bind ViewModel.WordSizeHeader, Mode=OneWay}" PlaceholderText="Otomatik"
+                                       Minimum="{x:Bind ViewModel.MinWordSize, Mode=OneWay}" Maximum="{x:Bind ViewModel.MaxWordSize, Mode=OneWay}"
+                                       SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.WordSize, Mode=TwoWay}"
+                                       IsEnabled="{x:Bind ViewModel.HasWordSize, Mode=OneWay}"
+                                       ToolTipService.ToolTip="Büyük değer biraz daha iyi oran, daha yavaş sıkıştırma demektir." />
+
+                            <NumberBox Grid.Row="3" Header="İş parçacığı" PlaceholderText="Otomatik" Minimum="1" Maximum="128"
+                                       SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Threads, Mode=TwoWay}" />
+                            <NumberBox Grid.Row="3" Grid.Column="1" Header="Bellek sınırı (GB)" PlaceholderText="Otomatik" Minimum="0.25"
+                                       Maximum="1024" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.MemoryLimitGb, Mode=TwoWay}" />
+
+                            <ComboBox Grid.Row="4" Header="Parçalara böl" HorizontalAlignment="Stretch"
+                                      ItemsSource="{x:Bind ViewModel.VolumeChoices}" SelectedIndex="{x:Bind ViewModel.VolumeIndex, Mode=TwoWay}" />
+
+                            <NumberBox Grid.Row="4" Grid.Column="1" Header="Parça boyutu (MB)" Minimum="1" SpinButtonPlacementMode="Compact"
+                                       Value="{x:Bind ViewModel.CustomVolumeMb, Mode=TwoWay}"
+                                       Visibility="{x:Bind ViewModel.IsCustomVolume, Mode=OneWay}" />
+                        </Grid>
+                        <TextBlock Text="{x:Bind ViewModel.TuningText, Mode=OneWay}" Style="{StaticResource NoteTextStyle}" />
+                    </StackPanel>
+                </Expander>
+
             </StackPanel>
+        </ScrollViewer>
 
-            <Expander Header="Gelişmiş ayarlar" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="14">
-                    <Grid ColumnSpacing="16" RowSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <ComboBox Header="Biçim" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Formats}"
-                                  SelectedIndex="{x:Bind ViewModel.SelectedFormatIndex, Mode=TwoWay}" />
-                        <ComboBox Grid.Column="1" Header="Yöntem" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.Methods}"
-                                  SelectedIndex="{x:Bind ViewModel.MethodIndex, Mode=TwoWay}" />
-
-                        <Slider Grid.Row="1" Header="{x:Bind ViewModel.LevelHeader, Mode=OneWay}" Minimum="{x:Bind ViewModel.MinLevel, Mode=OneWay}" Maximum="{x:Bind ViewModel.MaxLevel, Mode=OneWay}"
-                                StepFrequency="1" TickFrequency="1" SnapsTo="Ticks" TickPlacement="BottomRight"
-                                Value="{x:Bind ViewModel.Level, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasLevels, Mode=OneWay}" />
-                        <ToggleSwitch Grid.Row="1" Grid.Column="1" Header="Tek blok (solid)"
-                                      ToolTipService.ToolTip="Dosyalar tek blokta sıkıştırılır: arşiv küçülür; içinden tek bir dosya çıkarmak yavaşlar."
-                                      IsOn="{x:Bind ViewModel.SolidOn, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanSolid, Mode=OneWay}" />
-
-                        <ComboBox Grid.Row="2" Header="{x:Bind ViewModel.DictionaryHeader, Mode=OneWay}" HorizontalAlignment="Stretch"
-                                  ItemsSource="{x:Bind ViewModel.Dictionaries}" SelectedIndex="{x:Bind ViewModel.DictionaryIndex, Mode=TwoWay}"
-                                  IsEnabled="{x:Bind ViewModel.HasDictionary, Mode=OneWay}"
-                                  ToolTipService.ToolTip="Birbirinden uzak tekrarlar da bulunur; büyük sözlük sıkıştırırken ve açarken bellek ister. Veriden ya da boş bellekten büyüğü ayrılmaz." />
-                        <NumberBox Grid.Row="2" Grid.Column="1" Header="{x:Bind ViewModel.WordSizeHeader, Mode=OneWay}" PlaceholderText="Otomatik"
-                                   Minimum="{x:Bind ViewModel.MinWordSize, Mode=OneWay}" Maximum="{x:Bind ViewModel.MaxWordSize, Mode=OneWay}"
-                                   SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.WordSize, Mode=TwoWay}"
-                                   IsEnabled="{x:Bind ViewModel.HasWordSize, Mode=OneWay}"
-                                   ToolTipService.ToolTip="Büyük değer biraz daha iyi oran, daha yavaş sıkıştırma demektir." />
-
-                        <NumberBox Grid.Row="3" Header="İş parçacığı" PlaceholderText="Otomatik" Minimum="1" Maximum="128"
-                                   SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Threads, Mode=TwoWay}" />
-                        <NumberBox Grid.Row="3" Grid.Column="1" Header="Bellek sınırı (GB)" PlaceholderText="Otomatik" Minimum="0.25"
-                                   Maximum="1024" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.MemoryLimitGb, Mode=TwoWay}" />
-
-                        <ComboBox Grid.Row="4" Header="Parçalara böl" HorizontalAlignment="Stretch"
-                                  ItemsSource="{x:Bind ViewModel.VolumeChoices}" SelectedIndex="{x:Bind ViewModel.VolumeIndex, Mode=TwoWay}" />
-
-                        <NumberBox Grid.Row="4" Grid.Column="1" Header="Parça boyutu (MB)" Minimum="1" SpinButtonPlacementMode="Compact"
-                                   Value="{x:Bind ViewModel.CustomVolumeMb, Mode=TwoWay}"
-                                   Visibility="{x:Bind ViewModel.IsCustomVolume, Mode=OneWay}" />
-                    </Grid>
-                    <TextBlock Text="{x:Bind ViewModel.TuningText, Mode=OneWay}" Style="{StaticResource NoteTextStyle}" />
-                </StackPanel>
-            </Expander>
-
+        <!-- Kaydırılan alanın dışında: "Oluştur" kapalıysa nedeni her zaman görünür. -->
+        <StackPanel Grid.Row="1" Spacing="6">
+            <InfoBar IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasNotice, Mode=OneWay}" IsClosable="False"
+                     Severity="Informational" Message="{x:Bind ViewModel.Notice, Mode=OneWay}" />
+            <InfoBar IsOpen="{x:Bind ViewModel.HasValidationMessage, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasValidationMessage, Mode=OneWay}"
+                     IsClosable="False" Severity="Warning" Message="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}" />
         </StackPanel>
-    </ScrollViewer>
-
-    <!-- Kaydırılan alanın dışında: "Oluştur" kapalıysa nedeni her zaman görünür. -->
-    <StackPanel Grid.Row="1" Spacing="8">
-        <InfoBar IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasNotice, Mode=OneWay}" IsClosable="False"
-                 Severity="Informational" Message="{x:Bind ViewModel.Notice, Mode=OneWay}" />
-        <InfoBar IsOpen="{x:Bind ViewModel.HasValidationMessage, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasValidationMessage, Mode=OneWay}"
-                 IsClosable="False" Severity="Warning" Message="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}" />
-    </StackPanel>
     </Grid>
 </UserControl>

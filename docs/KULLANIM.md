@@ -106,13 +106,14 @@ Sağ tık → **AFU Zip** alt menüsü seçime göre değişir (başlıklar `Afu
   Başka klasör ve öbür seçenekler yanındaki oktadır. Seçili klasörlerin içindekiler de çıkar.
 - **Sekmeler:** her arşiv ayrı sekmede; aynı arşiv ikinci kez açılırsa o sekmeye geçilir. Çoklu seçimle veya sürükleyerek birden fazla arşiv açılabilir.
 - **Gezinme, Windows Gezgini gibi:** üstte geri, ileri, üst klasör, adres ve arama; altında Çıkar, Ekle, Sil, Test et ve Arşiv
-  bilgisi. Solda klasör ağacı, sağda liste. Ağaç açık klasörü izler; geri ya da yukarı gidince içinden çıktığınız klasör seçili kalır.
+  bilgisi; sağda tek tıkla klasör ağacı, **Kompakt / Normal** görünüm yoğunluğu ve sütun seçimi. Solda klasör ağacı, sağda liste.
+  Ağaç açık klasörü izler; geri ya da yukarı gidince içinden çıktığınız klasör seçili kalır.
 - **Sütunlar:** ad, değiştirme tarihi, tür ve boyut. Başlığa tıklamak sıralar, başlıkların arasındaki çizgiyi sürüklemek
-  genişletir, başlığa sağ tıklamak sütun açıp kapatır (sıkıştırılmış boyut, oran, yöntem). Dar pencerede ağaç ve az gereken
+  genişletir, başlığa sağ tıklamak ya da araç çubuğundaki sütunlar düğmesi sütun açıp kapatır (sıkıştırılmış boyut, oran, yöntem). Dar pencerede ağaç ve az gereken
   sütunlar kendiliğinden gizlenir. Yeniden adlandırma sağ tık menüsünde ve F2'de.
 - **Durum çubuğu:** solda öğe sayısı ve seçim, sağda dosya sayısı, açılmış ve arşivdeki boyut. Biten işler ve hatalar üstünde kısa
   bir bildirimle çıkar; bildirimdeki düğme klasörü açar. Biçim, yöntem ve öbür teknik bilgiler "Arşiv bilgisi"ndedir.
-- **Ayarlar sekmesi** (Ctrl+, ya da başlık çubuğundaki dişli): tema (sistem, açık, koyu), klasör ağacı, varsayılan sıkıştırma,
+- **Ayarlar sekmesi** (Ctrl+, ya da başlık çubuğundaki dişli): tema (sistem, açık, koyu), görünüm yoğunluğu (kompakt, normal), klasör ağacı, varsayılan sıkıştırma,
   oluşturunca arşivi aç, her zaman yeni klasöre çıkar, çıkarınca klasörü aç, sağ tık menüsü, bildirimler.
   `%LOCALAPPDATA%\AfuZip\settings.json` dosyasına yazılır.
 - **İç içe arşivler:** arşivdeki bir arşive çift tıklayınca aynı sekmede açılır; breadcrumb `dış.zip › iç.tar › klasör` biçiminde, her parça tıklanabilir.

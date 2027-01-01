@@ -15,7 +15,7 @@ public sealed record WindowBounds(int X, int Y, int Width, int Height, bool Maxi
 internal sealed partial class WindowPlacement
 {
     // DIP
-    private const int DefaultWidth = 1280, DefaultHeight = 820;
+    private const int DefaultWidth = 960, DefaultHeight = 620;
     private const int MinWidth = 520, MinHeight = 360;
     /// <summary>Windows'un pencerenin yanlarında ve altında bıraktığı görünmez kenar; yaslanmış pencere bu kadar taşar.</summary>
     private const int Frame = 8;

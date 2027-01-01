@@ -8,27 +8,21 @@
     xmlns:vm="using:AfuZip.App.ViewModels"
     xmlns:views="using:AfuZip.App.Views">
 
-    <!-- Windows Gezgini düzeni: gezinme (geri, ileri, yukarı, adres, arama) · komutlar · ağaç ve liste · durum çubuğu. -->
+    <!-- Windows Gezgini düzeni: gezinme (geri, ileri, yukarı, adres, arama) · komutlar · ağaç ve katmanlı liste · durum çubuğu. -->
     <Grid x:Name="Root" Background="Transparent" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.Resources>
             <Style x:Key="HeaderButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
-                <Setter Property="Padding" Value="12,0,8,1" />
+                <Setter Property="Padding" Value="10,0,6,1" />
                 <Setter Property="CornerRadius" Value="0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
                 <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
             <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource NoteLineStyle}">
-                <Setter Property="Margin" Value="12,0,8,0" />
-            </Style>
-            <!-- Ağaç satırları arasında boşluk yok: kılavuz çizgileri kesintisiz iner. -->
-            <Style x:Key="FolderRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                <Setter Property="MinHeight" Value="28" />
-                <Setter Property="Padding" Value="8,0" />
-                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="Margin" Value="10,0,6,0" />
             </Style>
         </Grid.Resources>
 
@@ -41,106 +35,202 @@
         </Grid.KeyboardAccelerators>
 
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
-            <RowDefinition Height="44" />
+            <RowDefinition x:Name="NavBarRow" Height="36" />
+            <RowDefinition x:Name="CommandBarRow" Height="36" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="28" />
+            <RowDefinition x:Name="StatusBarRow" Height="24" />
         </Grid.RowDefinitions>
 
         <!-- ← → ↑  [ arşiv › klasör ]  [ ara ] -->
-        <Grid Padding="8,0,12,0" ColumnSpacing="2">
+        <Grid Padding="8,0,10,0" ColumnSpacing="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition x:Name="SearchColumn" Width="240" />
+                <ColumnDefinition x:Name="SearchColumn" Width="210" />
             </Grid.ColumnDefinitions>
-            <Button Style="{StaticResource IconButtonStyle}" Click="OnBack" IsEnabled="{x:Bind ViewModel.CanGoBack, Mode=OneWay}"
+            <Button x:Name="BackButton" Style="{StaticResource CompactIconButtonStyle}" Click="OnBack" IsEnabled="{x:Bind ViewModel.CanGoBack, Mode=OneWay}"
                     ToolTipService.ToolTip="Geri (Alt+Sol)" AutomationProperties.Name="Geri">
-                <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                <FontIcon Glyph="&#xE72B;" FontSize="13" />
             </Button>
-            <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Click="OnForward" IsEnabled="{x:Bind ViewModel.CanGoForward, Mode=OneWay}"
+            <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CompactIconButtonStyle}" Click="OnForward" IsEnabled="{x:Bind ViewModel.CanGoForward, Mode=OneWay}"
                     ToolTipService.ToolTip="İleri (Alt+Sağ)" AutomationProperties.Name="İleri">
-                <FontIcon Glyph="&#xE72A;" FontSize="14" />
+                <FontIcon Glyph="&#xE72A;" FontSize="13" />
             </Button>
-            <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Click="OnUp" IsEnabled="{x:Bind ViewModel.CanGoUp, Mode=OneWay}"
+            <Button x:Name="UpButton" Grid.Column="2" Style="{StaticResource CompactIconButtonStyle}" Click="OnUp" IsEnabled="{x:Bind ViewModel.CanGoUp, Mode=OneWay}"
                     ToolTipService.ToolTip="Üst klasör (Alt+Yukarı)" AutomationProperties.Name="Üst klasör">
-                <FontIcon Glyph="&#xE74A;" FontSize="14" />
+                <FontIcon Glyph="&#xE74A;" FontSize="13" />
             </Button>
-            <Border Grid.Column="3" Height="32" Margin="6,0,8,0" CornerRadius="4" VerticalAlignment="Center"
+            <Border x:Name="AddressBar" Grid.Column="3" Height="28" Margin="4,0,6,0" CornerRadius="4" VerticalAlignment="Center"
                     Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-                <Grid Padding="10,0,4,0" ColumnSpacing="8">
+                <Grid Padding="8,0,4,0" ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="14" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Image Source="ms-appx:///Assets/Arsiv-kucuk.png" Width="16" Height="16" />
-                    <BreadcrumbBar Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Konum"
+                    <Image Source="ms-appx:///Assets/Arsiv-kucuk.png" Width="14" Height="14" />
+                    <BreadcrumbBar x:Name="AddressBreadcrumb" Grid.Column="1" VerticalAlignment="Center" FontSize="13" AutomationProperties.Name="Konum"
                                    ItemsSource="{x:Bind ViewModel.Breadcrumb}" ItemClicked="OnBreadcrumbClicked" />
                 </Grid>
             </Border>
             <AutoSuggestBox x:Name="SearchBox" Grid.Column="4" QueryIcon="Find" VerticalAlignment="Center"
+                            TextBoxStyle="{StaticResource CompactSearchTextBoxStyle}"
                             PlaceholderText="Arşivde ara" AutomationProperties.Name="Arşivde ara" ToolTipService.ToolTip="Ctrl+F"
                             Text="{x:Bind ViewModel.SearchText, Mode=OneWay}" TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown" />
         </Grid>
 
-        <!-- Komutlar. Sığmayanlar kendiliğinden ⋯ altına geçer. -->
-        <Grid Grid.Row="1" Padding="12,0,8,4" ColumnSpacing="8">
+        <!-- Komutlar (solda) ve görünüm kısayolları (sağda: ağaç, yoğunluk, sütunlar) -->
+        <Grid Grid.Row="1" Padding="10,0,10,4" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- Asıl eylem tek tıkla: seçim varsa seçilenleri, yoksa hepsini arşivin yanına çıkarır -->
-            <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
-                <Button Style="{StaticResource AccentButtonStyle}" CornerRadius="4,0,0,4" Click="OnExtract"
-                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Arşivin bulunduğu klasöre çıkarır (Ctrl+E)"
-                        AutomationProperties.Name="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE896;" FontSize="14" />
-                        <TextBlock Text="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource AccentButtonStyle}" CornerRadius="0,4,4,0" Padding="7,0" VerticalAlignment="Stretch"
-                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Nereye çıkarılacağını seçin"
-                        AutomationProperties.Name="Çıkarma seçenekleri">
-                    <FontIcon Glyph="&#xE70D;" FontSize="10" />
-                    <Button.Flyout>
-                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                            <MenuFlyoutItem Text="Buraya çıkar" Click="OnExtract" KeyboardAcceleratorTextOverride="Ctrl+E" />
-                            <MenuFlyoutItem Text="Başka klasöre çıkar…" Click="OnExtractTo" />
-                            <MenuFlyoutSeparator Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
-                            <MenuFlyoutItem Text="Tümünü buraya çıkar" Click="OnExtractAllHere"
-                                            Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
-                            <MenuFlyoutItem Text="Tümünü başka klasöre çıkar…" Click="OnExtractAllTo"
-                                            Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <!-- Asıl eylem tek tıkla: seçim varsa seçilenleri, yoksa hepsini arşivin yanına çıkarır -->
+                <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+                    <Button x:Name="ExtractButton" Style="{StaticResource AccentButtonStyle}" Height="28" Padding="10,0" CornerRadius="4,0,0,4" Click="OnExtract"
+                            IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Arşivin bulunduğu klasöre çıkarır (Ctrl+E)"
+                            AutomationProperties.Name="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE896;" FontSize="13" />
+                            <TextBlock x:Name="ExtractButtonText" Text="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}" FontSize="13" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ExtractMenuButton" Style="{StaticResource AccentButtonStyle}" Height="28" CornerRadius="0,4,4,0" Padding="6,0"
+                            IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Nereye çıkarılacağını seçin"
+                            AutomationProperties.Name="Çıkarma seçenekleri">
+                        <FontIcon Glyph="&#xE70D;" FontSize="9" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuFlyoutItem Text="Buraya çıkar" Click="OnExtract" KeyboardAcceleratorTextOverride="Ctrl+E" />
+                                <MenuFlyoutItem Text="Başka klasöre çıkar…" Click="OnExtractTo" />
+                                <MenuFlyoutSeparator Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+                                <MenuFlyoutItem Text="Tümünü buraya çıkar" Click="OnExtractAllHere"
+                                                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+                                <MenuFlyoutItem Text="Tümünü başka klasöre çıkar…" Click="OnExtractAllTo"
+                                                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
 
-            <CommandBar Grid.Column="1" Background="Transparent" DefaultLabelPosition="Right" HorizontalAlignment="Left" VerticalAlignment="Center">
-                <AppBarButton Icon="Add" Label="Ekle" ToolTipService.ToolTip="Ekle (listeye sürükleyerek de olur)"
-                              IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
-                    <AppBarButton.Flyout>
+                <Border Width="1" Height="16" Margin="6,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" VerticalAlignment="Center" />
+
+                <Button x:Name="AddButton" Style="{StaticResource CompactToolbarButtonStyle}"
+                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                        ToolTipService.ToolTip="Ekle (listeye sürükleyerek de olur)" AutomationProperties.Name="Ekle">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE710;" FontSize="13" />
+                        <TextBlock x:Name="AddLabel" Text="Ekle" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="8" Opacity="0.7" Margin="0,1,0,0" />
+                    </StackPanel>
+                    <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
                             <MenuFlyoutItem Text="Dosya ekle…" Click="OnAddFiles" />
                             <MenuFlyoutItem Text="Klasör ekle…" Click="OnAddFolder" />
                         </MenuFlyout>
-                    </AppBarButton.Flyout>
-                </AppBarButton>
-                <AppBarButton Icon="Delete" Label="Sil" Click="OnDelete" ToolTipService.ToolTip="Sil (Del)"
-                              IsEnabled="{x:Bind ViewModel.CanDelete, Mode=OneWay}" />
-                <AppBarButton Label="Test et" Click="OnTest" ToolTipService.ToolTip="Dosyaların bozulmadığını denetler; diske yazmaz"
-                              IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}">
-                    <AppBarButton.Icon><FontIcon Glyph="&#xE73E;" /></AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton x:Name="InfoButton" Label="Arşiv bilgisi" Click="OnShowInfo" IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}">
-                    <AppBarButton.Icon><FontIcon Glyph="&#xE946;" /></AppBarButton.Icon>
-                </AppBarButton>
-            </CommandBar>
+                    </Button.Flyout>
+                </Button>
+
+                <Button x:Name="DeleteButton" Style="{StaticResource CompactToolbarButtonStyle}" Click="OnDelete"
+                        IsEnabled="{x:Bind ViewModel.CanDelete, Mode=OneWay}"
+                        ToolTipService.ToolTip="Sil (Del)" AutomationProperties.Name="Sil">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE74D;" FontSize="13" />
+                        <TextBlock x:Name="DeleteLabel" Text="Sil" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="TestButton" Style="{StaticResource CompactToolbarButtonStyle}" Click="OnTest"
+                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}"
+                        ToolTipService.ToolTip="Dosyaların bozulmadığını denetler; diske yazmaz" AutomationProperties.Name="Test et">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE73E;" FontSize="13" />
+                        <TextBlock x:Name="TestLabel" Text="Test et" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="InfoButton" Style="{StaticResource CompactToolbarButtonStyle}" Click="OnShowInfo"
+                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}"
+                        ToolTipService.ToolTip="Arşiv bilgisi" AutomationProperties.Name="Arşiv bilgisi">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE946;" FontSize="13" />
+                        <TextBlock x:Name="InfoLabel" Text="Arşiv bilgisi" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!-- Görünüm kısayolları: seçili anahtarlar vurgu rengiyle ana düğmeyle yarışmaz (KIMLIK.md) -->
+            <StackPanel x:Name="ViewTools" Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                <StackPanel.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Default">
+                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SystemControlHighlightAccentBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SystemControlHighlightAltChromeWhiteBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SystemControlHighlightAltTransparentBrush" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </StackPanel.Resources>
+
+                <ToggleButton x:Name="TreeToggleButton" Width="28" Height="26" Padding="0" Click="OnTreeToggleClick"
+                              ToolTipService.ToolTip="Klasör ağacını göster ya da gizle" AutomationProperties.Name="Klasör ağacı">
+                    <FontIcon Glyph="&#xE90C;" FontSize="13" />
+                </ToggleButton>
+
+                <ToggleButton x:Name="DensityToggleButton" Height="26" Padding="7,0" Click="OnDensityToggleClick"
+                              AutomationProperties.Name="Kompakt görünüm">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE8FD;" FontSize="13" />
+                        <TextBlock x:Name="DensityLabel" Text="Kompakt" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
+
+                <Button x:Name="ColumnsButton" Style="{StaticResource CompactIconButtonStyle}" Click="OnColumnsClick"
+                        ToolTipService.ToolTip="Görünür sütunları seç" AutomationProperties.Name="Sütunlar">
+                    <FontIcon Glyph="&#xE8A9;" FontSize="13" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <ProgressBar Grid.Row="1" VerticalAlignment="Bottom" IsIndeterminate="True"
@@ -163,7 +253,7 @@
             </InfoBar>
         </StackPanel>
 
-        <!-- [ağaç | ayraç] liste -->
+        <!-- [ağaç | ayraç] katmanlı liste yüzeyi -->
         <Grid Grid.Row="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1" SizeChanged="OnBodySizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="TreeColumn" Width="0" />
@@ -171,9 +261,9 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <ListView x:Name="FolderList" Padding="0,4" ItemsSource="{x:Bind ViewModel.Folders, Mode=OneWay}"
+            <ListView x:Name="FolderList" Padding="2,4" ItemsSource="{x:Bind ViewModel.Folders, Mode=OneWay}"
                       SelectedItem="{x:Bind ViewModel.SelectedFolder, Mode=OneWay}" SelectionMode="Single" Visibility="Collapsed"
-                      ItemContainerStyle="{StaticResource FolderRowStyle}" AutomationProperties.Name="Klasörler"
+                      ItemContainerStyle="{StaticResource CompactFolderRowStyle}" AutomationProperties.Name="Klasörler"
                       SelectionChanged="OnFolderSelected" PreviewKeyDown="OnFolderKeyDown" IsDoubleTapEnabled="True" DoubleTapped="OnFolderDoubleTapped">
                 <ListView.ItemContainerTransitions>
                     <TransitionCollection />
@@ -183,18 +273,18 @@
                         <Grid ToolTipService.ToolTip="{x:Bind Name}" AutomationProperties.Name="{x:Bind Name}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="16" />
-                                <ColumnDefinition Width="24" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="20" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <views:IndentGuides Depth="{x:Bind Depth}" Line="{ThemeResource TextFillColorDisabledBrush}" />
-                            <Button Grid.Column="1" Width="20" Margin="-2,4" Padding="0" VerticalAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}"
+                            <Button Grid.Column="1" Width="18" Margin="-2,2" Padding="0" VerticalAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}"
                                     IsTabStop="False" AllowFocusOnInteraction="False" Click="OnToggleFolder" Tag="{x:Bind}"
                                     Visibility="{x:Bind HasChildren}" AutomationProperties.Name="Aç ya da kapat">
                                 <FontIcon Glyph="{x:Bind views:ArchiveView.Chevron(IsExpanded), Mode=OneWay}" FontSize="8" />
                             </Button>
-                            <Image Grid.Column="2" Source="{x:Bind services:FileIcons.Folder}" Width="16" Height="16" />
-                            <TextBlock Grid.Column="3" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <Image Grid.Column="2" Source="{x:Bind services:FileIcons.Folder}" Width="15" Height="15" />
+                            <TextBlock Grid.Column="3" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="3,0,0,0" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -202,20 +292,20 @@
             <views:SplitterHandle x:Name="TreeSplitter" Grid.Column="1" Visibility="Collapsed"
                                   Line="{ThemeResource DividerStrokeColorDefaultBrush}" ActiveLine="{ThemeResource AccentFillColorDefaultBrush}" />
 
-            <Grid x:Name="ListPane" Grid.Column="2" SizeChanged="OnListPaneSizeChanged">
+            <Grid x:Name="ListPane" Grid.Column="2" Background="{ThemeResource LayerFillColorDefaultBrush}" SizeChanged="OnListPaneSizeChanged">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="28" />
+                    <RowDefinition x:Name="HeaderRow" Height="26" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
                 <!-- Sütun başlıkları: tıklayınca sıralar, aradaki çizgi sürüklenince genişler, sağ tıklayınca sütun seçilir.
                      Sütun genişliklerini kod verir (UpdateColumns). -->
-                <Grid x:Name="HeaderGrid" Padding="14,0,12,0" Background="Transparent"
+                <Grid x:Name="HeaderGrid" Padding="10,0,10,0" Background="Transparent"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                     <Grid.ContextFlyout>
                         <MenuFlyout x:Name="ColumnMenu" Opening="OnColumnMenuOpening" />
                     </Grid.ContextFlyout>
-                    <Button Style="{StaticResource HeaderButton}" Tag="Name" Click="OnSortClick" Padding="0,0,8,1"
+                    <Button Style="{StaticResource HeaderButton}" Tag="Name" Click="OnSortClick" Padding="0,0,6,1"
                             Content="{x:Bind ViewModel.NameHeader, Mode=OneWay}" />
                     <Button Grid.Column="1" Style="{StaticResource HeaderButton}" Tag="Modified" Click="OnSortClick"
                             Content="{x:Bind ViewModel.ModifiedHeader, Mode=OneWay}" />
@@ -245,7 +335,7 @@
 
                 <ListView x:Name="EntriesList" Grid.Row="1" Padding="0,2,0,4"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
-                          ItemContainerStyle="{StaticResource RowStyle}"
+                          ItemContainerStyle="{StaticResource CompactRowStyle}"
                           SelectionMode="Extended" AutomationProperties.Name="Dosyalar"
                           IsDoubleTapEnabled="True"
                           SelectionChanged="OnSelectionChanged"
@@ -258,7 +348,7 @@
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:EntryItem">
                             <Grid ToolTipService.ToolTip="{x:Bind ToolTip}">
-                                <Grid ColumnSpacing="8">
+                                <Grid ColumnSpacing="7">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="16" />
                                         <ColumnDefinition Width="*" />
@@ -266,7 +356,7 @@
                                     </Grid.ColumnDefinitions>
                                     <Image Source="{x:Bind Icon}" Width="16" Height="16" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                    <FontIcon Grid.Column="2" Glyph="&#xE72E;" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    <FontIcon Grid.Column="2" Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                               ToolTipService.ToolTip="Parolalı" Visibility="{x:Bind IsEncrypted}" />
                                 </Grid>
                                 <TextBlock Grid.Column="1" Text="{x:Bind ModifiedText}" Style="{StaticResource Cell}" />
@@ -281,14 +371,17 @@
                 </ListView>
 
                 <!-- Boş klasör ya da sonuçsuz arama -->
-                <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False"
-                           Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsListEmpty, Mode=OneWay}" />
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,28,0,0" Spacing="6"
+                            IsHitTestVisible="False" Visibility="{x:Bind ViewModel.IsListEmpty, Mode=OneWay}">
+                    <FontIcon Glyph="&#xE8B7;" FontSize="20" Foreground="{ThemeResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"
+                               Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" />
+                </StackPanel>
             </Grid>
         </Grid>
 
         <!-- Durum çubuğu: solda öğe sayısı ve seçim (Explorer gibi), sağda arşivin özeti -->
-        <Grid Grid.Row="4" Padding="14,0" ColumnSpacing="16">
+        <Grid Grid.Row="4" Padding="12,0" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

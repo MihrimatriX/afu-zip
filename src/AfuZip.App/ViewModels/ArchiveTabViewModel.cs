@@ -82,7 +82,12 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     /// <summary>Üst klasöre ya da geriye gidilince, içinden çıkılan klasör listede seçilsin (Explorer gibi).</summary>
     public event Action<EntryItem>? ItemRevealed;
 
+    private IReadOnlyList<(string Label, string Value)> _archiveInfoRows = [];
+    private IReadOnlyList<string> _archiveWarnings = [];
+
     public string ArchiveInfo { get => _archiveInfo; private set => SetProperty(ref _archiveInfo, value); }
+    public IReadOnlyList<(string Label, string Value)> ArchiveInfoRows { get => _archiveInfoRows; private set => SetProperty(ref _archiveInfoRows, value); }
+    public IReadOnlyList<string> ArchiveWarnings { get => _archiveWarnings; private set => SetProperty(ref _archiveWarnings, value); }
 
     /// <summary>Durum çubuğunun solu: dosya sayısı, açılmış ve arşivdeki boyut. Teknik ayrıntı arşiv bilgisinde.</summary>
     public string Summary { get => _summary; private set => SetProperty(ref _summary, value); }
@@ -849,9 +854,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         _levels.Add(new Level(reader, label, entryPath, _expandedBeforeReload));
         _expandedBeforeReload = null;
         NotifyEditState();
-        ArchiveInfo = DescribeArchive(reader);
-        Summary = Summarize(reader);
-        Warning = reader.Warnings.FirstOrDefault() ?? "";
+        UpdateArchiveMetadata(reader);
         Show("");
     }
 
@@ -863,10 +866,18 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         ForgetClosedLevels();
         await top.Reader.DisposeAsync();
         NotifyEditState();
-        ArchiveInfo = DescribeArchive(Current.Reader);
-        Summary = Summarize(Current.Reader);
-        Warning = Current.Reader.Warnings.FirstOrDefault() ?? "";
+        UpdateArchiveMetadata(Current.Reader);
         return top.EntryPath;
+    }
+
+    private void UpdateArchiveMetadata(IArchiveReader reader)
+    {
+        ArchiveInfoRows = DescribeArchiveRows(reader);
+        ArchiveWarnings = [.. reader.Warnings];
+        ArchiveInfo = string.Join('\n', ArchiveInfoRows.Select(r => $"{r.Label}: {r.Value}")
+            .Concat(ArchiveWarnings.Select(w => $"⚠ {w}")));
+        Summary = Summarize(reader);
+        Warning = reader.Warnings.FirstOrDefault() ?? "";
     }
 
     private void RefreshItems()
@@ -939,22 +950,21 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     }
 
     /// <summary>"Arşiv bilgisi" düğmesi: teknik ayrıntıların tek yeri.</summary>
-    private static string DescribeArchive(IArchiveReader reader)
+    private static IReadOnlyList<(string Label, string Value)> DescribeArchiveRows(IArchiveReader reader)
     {
         var files = reader.Entries.Where(e => !e.IsDirectory).ToList();
-        var lines = new List<string> { $"Biçim: {reader.FormatName}" };
+        var rows = new List<(string, string)> { ("Biçim", reader.FormatName) };
         // En çok kullanılan yöntem (7z'de "LZMA2:24" gibi sözlük boyutu da gelir).
         if (files.Where(f => !string.IsNullOrEmpty(f.Method)).GroupBy(f => f.Method).MaxBy(g => g.Count())?.Key is { } method)
-            lines.Add($"Yöntem: {method}");
-        lines.Add($"Tek blok (solid): {(reader.IsSolid ? "evet" : "hayır")}");
-        lines.Add($"Parola: {(files.Any(f => f.IsEncrypted) ? "var" : "yok")}");
-        lines.Add($"Dosya sayısı: {files.Count:N0}");
-        lines.Add($"Açılmış boyut: {ByteSize.Format(files.Sum(f => f.Size))}");
+            rows.Add(("Yöntem", method));
+        rows.Add(("Tek blok (solid)", reader.IsSolid ? "Evet" : "Hayır"));
+        rows.Add(("Parola", files.Any(f => f.IsEncrypted) ? "Var" : "Yok"));
+        rows.Add(("Dosya sayısı", $"{files.Count:N0}"));
+        rows.Add(("Açılmış boyut", ByteSize.Format(files.Sum(f => f.Size))));
         if (ArchiveSize(reader) is { } size)
-            lines.Add($"Arşiv boyutu: {ByteSize.Format(size)}");
-        lines.Add($"Açan motor: {reader.EngineName}");
-        lines.AddRange(reader.Warnings.Select(warning => $"⚠ {warning}"));
-        return string.Join('\n', lines);
+            rows.Add(("Arşiv boyutu", ByteSize.Format(size)));
+        rows.Add(("Açan motor", reader.EngineName));
+        return rows;
     }
 
     public async ValueTask DisposeAsync()

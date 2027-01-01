@@ -20,11 +20,11 @@
         </Grid.KeyboardAccelerators>
 
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="38" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Başlık çubuğu = sekme şeridi; sağda ayarlar. Sekmeler ve düğmeler dışında her yeri pencereyi sürükler
+        <!-- Başlık çubuğu = kompakt sekme şeridi; sağda ayarlar. Sekmeler ve düğmeler dışında her yeri pencereyi sürükler
              (MainWindow.xaml.cs, UpdateTitleRegions). -->
         <Grid x:Name="TitleArea" ColumnSpacing="2">
             <Grid.ColumnDefinitions>
@@ -32,7 +32,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="16,0,8,0" Spacing="12" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Margin="12,0,6,0" Spacing="8" VerticalAlignment="Center">
                 <Image x:Name="TitleIcon" Width="16" Height="16" />
                 <TextBlock x:Name="TitleName" Text="AFU Zip" Style="{StaticResource CaptionTextBlockStyle}" />
             </StackPanel>
@@ -41,51 +41,81 @@
                      AddTabButtonClick="OnAddTabClick"
                      TabCloseRequested="OnTabCloseRequested"
                      SelectionChanged="OnTabSelectionChanged">
+                <TabView.Resources>
+                    <Thickness x:Key="TabViewHeaderPadding">0,4,0,0</Thickness>
+                    <Thickness x:Key="TabViewItemHeaderPadding">8,2,4,2</Thickness>
+                    <Thickness x:Key="TabViewSelectedItemHeaderPadding">9,2,5,3</Thickness>
+                    <Thickness x:Key="TabViewItemHeaderPaddingWithCloseButton">8,2,4,2</Thickness>
+                    <Thickness x:Key="TabViewItemHeaderPaddingWithoutCloseButton">8,2,8,2</Thickness>
+                    <x:Double x:Key="TabViewItemHeaderIconSize">14</x:Double>
+                    <Thickness x:Key="TabViewItemHeaderIconMargin">0,0,8,0</Thickness>
+                    <x:Double x:Key="TabViewItemHeaderCloseButtonWidth">26</x:Double>
+                    <x:Double x:Key="TabViewItemHeaderCloseButtonHeight">22</x:Double>
+                    <x:Double x:Key="TabViewItemAddButtonWidth">28</x:Double>
+                    <x:Double x:Key="TabViewItemAddButtonHeight">24</x:Double>
+                    <Thickness x:Key="TabViewItemAddButtonContainerPadding">2,0,0,3</Thickness>
+                </TabView.Resources>
                 <TabView.TabStripFooter>
                     <!-- Sekmeler çoğalsa da sürükleyecek yer kalsın -->
                     <Grid x:Name="AfterTabs" MinWidth="80" />
                 </TabView.TabStripFooter>
             </TabView>
-            <Button x:Name="SettingsButton" Grid.Column="2" Style="{StaticResource IconButtonStyle}" Margin="0,0,4,0" Click="OnSettingsClick"
+            <Button x:Name="SettingsButton" Grid.Column="2" Style="{StaticResource CompactIconButtonStyle}" Width="30" Height="28" Margin="0,0,4,0" Click="OnSettingsClick"
                     ToolTipService.ToolTip="Ayarlar (Ctrl+,)" AutomationProperties.Name="Ayarlar">
-                <FontIcon Glyph="&#xE713;" FontSize="16" />
+                <FontIcon Glyph="&#xE713;" FontSize="14" />
             </Button>
         </Grid>
 
         <!-- İçerik: başlangıç ekranı ya da seçili sekmenin görünümü (görünümler kodda eklenir, açık kalır).
              Yüzey seçili sekmeyle aynı renktedir: sekme ile içerik tek parça görünür. -->
         <Grid x:Name="ViewHost" Grid.Row="1" Background="{ThemeResource TabViewItemHeaderBackgroundSelected}">
-            <Grid x:Name="Home">
+            <Grid x:Name="Home" Padding="20,16,20,16" MaxWidth="780" HorizontalAlignment="Stretch">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="52" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <StackPanel Orientation="Horizontal" Spacing="8" Padding="12,0" VerticalAlignment="Center">
-                    <Button x:Name="OpenButton" Style="{StaticResource AccentButtonStyle}" Click="OnOpenClick" ToolTipService.ToolTip="Arşiv aç (Ctrl+O)"
-                            AutomationProperties.Name="Arşiv aç">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE838;" FontSize="16" />
-                            <TextBlock Text="Arşiv aç" />
+                <!-- Üst şerit: uygulama başlığı ve tek tıkla ana eylemler -->
+                <Grid Margin="0,0,0,12" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Image Source="ms-appx:///Assets/AfuZip-kucuk.png" Width="26" Height="26" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="AFU Zip" Style="{StaticResource SubtitleTextBlockStyle}" FontSize="17" />
+                            <TextBlock Text="Aç, çıkar, sıkıştır." Style="{StaticResource NoteTextStyle}" />
                         </StackPanel>
-                    </Button>
-                    <Button Click="OnCreateClick" ToolTipService.ToolTip="Arşiv oluştur (Ctrl+N)" AutomationProperties.Name="Arşiv oluştur">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE710;" FontSize="16" />
-                            <TextBlock Text="Arşiv oluştur" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button x:Name="OpenButton" Style="{StaticResource AccentButtonStyle}" Height="30" Padding="12,0" Click="OnOpenClick"
+                                ToolTipService.ToolTip="Arşiv aç (Ctrl+O)" AutomationProperties.Name="Arşiv aç">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE838;" FontSize="14" />
+                                <TextBlock Text="Arşiv aç" FontSize="13" />
+                            </StackPanel>
+                        </Button>
+                        <Button Height="30" Padding="12,0" Click="OnCreateClick" ToolTipService.ToolTip="Arşiv oluştur (Ctrl+N)"
+                                AutomationProperties.Name="Arşiv oluştur">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE710;" FontSize="14" />
+                                <TextBlock Text="Arşiv oluştur" FontSize="13" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
 
+                <!-- Uyarı ve kabuk önerisi -->
                 <StackPanel Grid.Row="1">
-                    <InfoBar x:Name="EngineWarning" Margin="12,0,12,8" Visibility="{x:Bind EngineWarning.IsOpen, Mode=OneWay}" IsClosable="True" Severity="Warning" Title="Kurulum eksik"
+                    <InfoBar x:Name="EngineWarning" Margin="0,0,0,8" Visibility="{x:Bind EngineWarning.IsOpen, Mode=OneWay}" IsClosable="True" Severity="Warning" Title="Kurulum eksik"
                              Message="Arşiv motoru (7z.dll) bulunamadı; şimdilik yalnızca zip, tar ve tar.gz açılır. AFU Zip'i yeniden kurun.">
                         <InfoBar.ActionButton>
                             <HyperlinkButton Content="AFU Zip'i indir" NavigateUri="https://github.com/MihrimatriX/afu-zip/releases/latest" />
                         </InfoBar.ActionButton>
                     </InfoBar>
-                    <InfoBar x:Name="ShellSuggestion" Margin="12,0,12,8" Visibility="{x:Bind ShellSuggestion.IsOpen, Mode=OneWay}" IsClosable="True" Severity="Informational" Title="Sağ tık menüsüne ekleyin"
+                    <InfoBar x:Name="ShellSuggestion" Margin="0,0,0,8" Visibility="{x:Bind ShellSuggestion.IsOpen, Mode=OneWay}" IsClosable="True" Severity="Informational" Title="Sağ tık menüsüne ekleyin"
                              Message="Dosyalara sağ tıklayıp doğrudan çıkarın ya da sıkıştırın."
                              CloseButtonClick="OnSuggestionClosed">
                         <InfoBar.ActionButton>
@@ -94,42 +124,86 @@
                     </InfoBar>
                 </StackPanel>
 
-                <Grid Grid.Row="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-                    <!-- Son açılanlar -->
-                    <Grid Visibility="{x:Bind ViewModel.HasRecent, Mode=OneWay}">
+                <!-- Son açılanlar kartı + kompakt sürükle-bırak alanı -->
+                <Grid Grid.Row="2">
+                    <Grid RowSpacing="10" Visibility="{x:Bind ViewModel.HasRecent, Mode=OneWay}">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Son açılanlar" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="14,12,0,6" />
-                        <ListView Grid.Row="1" ItemsSource="{x:Bind ViewModel.Recent}" IsItemClickEnabled="True" SelectionMode="None"
-                                  ItemClick="OnRecentClick" ItemContainerStyle="{StaticResource RowStyle}" Padding="0,0,0,8"
-                                  AutomationProperties.Name="Son açılanlar">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="services:RecentItem">
-                                    <Grid ColumnSpacing="12" ToolTipService.ToolTip="{x:Bind Path}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="16" />
-                                            <ColumnDefinition Width="3*" />
-                                            <ColumnDefinition Width="4*" />
-                                            <ColumnDefinition Width="72" />
-                                            <ColumnDefinition Width="96" />
-                                        </Grid.ColumnDefinitions>
-                                        <Image Source="ms-appx:///Assets/Arsiv-kucuk.png" Width="16" Height="16" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Folder}" Style="{StaticResource NoteLineStyle}" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind SizeText}" Style="{StaticResource NoteLineStyle}" HorizontalAlignment="Right" />
-                                        <TextBlock Grid.Column="4" Text="{x:Bind DateText}" Style="{StaticResource NoteLineStyle}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
+
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1" CornerRadius="6">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Grid Padding="12,6,8,6" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Son açılanlar" Style="{StaticResource SectionCaptionStyle}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind ViewModel.RecentCountText, Mode=OneWay}" Style="{StaticResource NoteLineStyle}" />
+                                        <Button Content="Temizle" Style="{StaticResource SubtleButtonStyle}" Padding="6,2" FontSize="12"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Click="OnClearRecentClick"
+                                                ToolTipService.ToolTip="Son açılanlar listesini temizle" AutomationProperties.Name="Son açılanları temizle" />
+                                    </StackPanel>
+                                </Grid>
+                                <ListView x:Name="RecentList" Grid.Row="1" ItemsSource="{x:Bind ViewModel.Recent}" IsItemClickEnabled="True" SelectionMode="None"
+                                          ItemClick="OnRecentClick" ItemContainerStyle="{StaticResource CompactRowStyle}" Padding="4,4"
+                                          AutomationProperties.Name="Son açılanlar">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="services:RecentItem">
+                                            <Grid ColumnSpacing="10" ToolTipService.ToolTip="{x:Bind Path}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="16" />
+                                                    <ColumnDefinition Width="3*" />
+                                                    <ColumnDefinition Width="3*" />
+                                                    <ColumnDefinition Width="64" />
+                                                    <ColumnDefinition Width="88" />
+                                                </Grid.ColumnDefinitions>
+                                                <Image Source="ms-appx:///Assets/Arsiv-kucuk.png" Width="16" Height="16" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind Folder}" Style="{StaticResource NoteLineStyle}" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind SizeText}" Style="{StaticResource NoteLineStyle}" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Column="4" Text="{x:Bind DateText}" Style="{StaticResource NoteLineStyle}" HorizontalAlignment="Right" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="12,8">
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE898;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="Arşivi açmak ya da dosyaları sıkıştırmak için buraya sürükleyip bırakın"
+                                           Style="{StaticResource NoteTextStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                     </Grid>
 
-                    <TextBlock Text="Arşivi açmak ya da dosyaları sıkıştırmak için buraya bırakın" Margin="24,0,24,48" TextWrapping="Wrap"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Visibility="{x:Bind ViewModel.HasNoRecent, Mode=OneWay}" />
+                    <!-- Hiç son açılan yokken: dengeli bırakma alanı -->
+                    <Border VerticalAlignment="Center" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="24,28"
+                            Visibility="{x:Bind ViewModel.HasNoRecent, Mode=OneWay}">
+                        <StackPanel Spacing="6" HorizontalAlignment="Center">
+                            <Image Source="ms-appx:///Assets/Arsiv.png" Width="36" Height="36" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                            <TextBlock Text="Başlamak için dosya veya klasör bırakın" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       HorizontalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock Text="Arşivler açılır; diğer dosya ve klasörler sıkıştırılmaya hazırlanır."
+                                       Style="{StaticResource NoteTextStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Text="Ctrl+O aç  ·  Ctrl+N oluştur" Style="{StaticResource NoteTextStyle}"
+                                       HorizontalAlignment="Center" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </Grid>
 
@@ -140,7 +214,7 @@
             <ProgressBar VerticalAlignment="Top" IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
 
             <!-- Kısa bildirim: hata, biten iş, uyarı (birkaç saniye sonra kendiliğinden kapanır) -->
-            <Border x:Name="ToastHost" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,40" MaxWidth="720"
+            <Border x:Name="ToastHost" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,32" MaxWidth="720"
                     CornerRadius="8" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
                     BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"
                     Visibility="{x:Bind Toast.IsOpen, Mode=OneWay}">

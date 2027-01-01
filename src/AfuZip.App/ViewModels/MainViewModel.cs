@@ -72,6 +72,7 @@ public sealed class MainViewModel : ObservableObject
 
     public bool HasRecent => Recent.Count > 0;
     public bool HasNoRecent => Recent.Count == 0;
+    public string RecentCountText => Recent.Count == 0 ? "" : $"{Recent.Count:N0} arşiv";
 
     /// <summary>Arşiv zaten açıksa o sekmeye geçer; değilse yeni sekmede açar.</summary>
     public async Task<ArchiveTabViewModel?> OpenAsync(string path)
@@ -188,12 +189,25 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    public void ClearRecent()
+    {
+        _recent.Clear();
+        Recent.Clear();
+        NotifyRecentChanged();
+    }
+
     private void RememberRecent(string path)
     {
         Recent.Clear();
         foreach (var item in _recent.Add(path))
             Recent.Add(item);
+        NotifyRecentChanged();
+    }
+
+    private void NotifyRecentChanged()
+    {
         OnPropertyChanged(nameof(HasRecent));
         OnPropertyChanged(nameof(HasNoRecent));
+        OnPropertyChanged(nameof(RecentCountText));
     }
 }

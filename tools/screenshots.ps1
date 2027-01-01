@@ -41,7 +41,7 @@ function Wait-Window($proc) {
   for ($i = 0; $i -lt 60; $i++) { $proc.Refresh(); if ($proc.MainWindowHandle -ne 0) { return $proc.MainWindowHandle }; Start-Sleep -Milliseconds 500 }
   throw "Pencere açılmadı"
 }
-function Fit($hwnd, $w = 1280, $h = 820) {
+function Fit($hwnd, $w = 960, $h = 620) {
   $w = [Math]::Min($w, $screen.Width); $h = [Math]::Min($h, $screen.Height - 40)
   [Native]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, $w, $h, 0x0040) | Out-Null
 }
@@ -68,6 +68,7 @@ function Act($el, $pattern) {
   throw "Desen yok: $pattern"
 }
 function Click($hwnd, $name) { (Act (Find $hwnd $name) ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke() }
+function Toggle($hwnd, $name) { (Act (Find $hwnd $name) ([System.Windows.Automation.TogglePattern]::Pattern)).Toggle() }
 function Select-Entry($hwnd, $name) { (Act (Find $hwnd $name) ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select() }
 function Keys($hwnd, $keys) { [Native]::SetForegroundWindow($hwnd) | Out-Null; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait($keys) }
 
@@ -121,15 +122,18 @@ try { Click $h "Ayarlar"; Start-Sleep -Seconds 2; Shot $h "02-ayarlar"; Keys $h 
 try { Keys $h "^n"; Start-Sleep -Seconds 2; Shot $h "03-olustur"; Keys $h "{ESC}" } catch { Write-Host "Oluştur: $_" }
 $p.CloseMainWindow() | Out-Null; $p.WaitForExit(15000) | Out-Null
 
-# --- 4-7: arşiv, sağ tık, arşiv bilgisi, test bildirimi ------------------------------------------
+# --- 4-7: arşiv, normal mod, sağ tık, arşiv bilgisi, test bildirimi ---------------------------------
 $p = Start-Process -FilePath $Exe -ArgumentList "`"$archive`"" -PassThru
 $h = Wait-Window $p; Fit $h; Start-Sleep -Seconds 5
 Shot $h "04-arsiv"
+try { Toggle $h "Kompakt görünüm"; Start-Sleep -Seconds 1; Shot $h "04b-arsiv-normal"; Toggle $h "Kompakt görünüm"; Start-Sleep -Seconds 1 } catch { Write-Host "Normal görünüm: $_" }
 # Sağ tık menüsü (klavyeden Shift+F10)
 try { $el = Find $h "Oyuncu.cs"; (Act $el ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select(); $el.SetFocus(); Keys $h "+{F10}"; Start-Sleep -Seconds 1; Shot $h "05-sag-tik"; Keys $h "{ESC}" } catch { Write-Host "Sağ tık: $_" }
 try { Click $h "Arşiv bilgisi"; Start-Sleep -Seconds 1; Shot $h "06-bilgi"; Keys $h "{ESC}" } catch { Write-Host "Arşiv bilgisi: $_" }
 # Test bitince alttaki kısa bildirim
 try { Click $h "Test et"; Start-Sleep -Seconds 3; Shot $h "07-test" } catch { Write-Host "Test: $_" }
+# Sekmeyi kapatınca son açılanlarla başlangıç ekranı
+try { Keys $h "^w"; Start-Sleep -Seconds 1; Shot $h "01b-baslangic-son" } catch { Write-Host "Başlangıç (son): $_" }
 $p.CloseMainWindow() | Out-Null; $p.WaitForExit(15000) | Out-Null
 
 # --- 8: koyu tema, klasör ağacı ve tüm sütunlar açık (ayar dosyası elle yazılır) --------------------

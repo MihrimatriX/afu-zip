@@ -84,7 +84,7 @@ public sealed class UiPasswordProvider : IPasswordProvider
             return null;
 
         var box = new PasswordBox { Header = "Parola", PasswordRevealMode = PasswordRevealMode.Peek };
-        var panel = new StackPanel { Spacing = 12, MinWidth = 320 };
+        var panel = new StackPanel { Spacing = 8, MinWidth = 300 };
         if (wasRejected)
         {
             panel.Children.Add(new InfoBar
@@ -113,6 +113,7 @@ public sealed class UiPasswordProvider : IPasswordProvider
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
+        dialog.Resources["ContentDialogPadding"] = new Thickness(18, 16, 18, 16);
         box.PasswordChanged += (_, _) => dialog.IsPrimaryButtonEnabled = box.Password.Length > 0;
         dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
 

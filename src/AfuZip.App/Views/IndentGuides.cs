@@ -11,7 +11,7 @@ namespace AfuZip.App.Views;
 /// </summary>
 public sealed partial class IndentGuides : Grid
 {
-    private const double Step = 16;
+    private const double Step = 14;
 
     public static readonly DependencyProperty DepthProperty =
         DependencyProperty.Register(nameof(Depth), typeof(int), typeof(IndentGuides), new(0, OnChanged));
