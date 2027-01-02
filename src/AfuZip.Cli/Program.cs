@@ -5,9 +5,11 @@ using AfuZip.Cli;
 using AfuZip.Core;
 using AfuZip.Engine.Managed;
 using AfuZip.Engine.SevenZip;
+using AfuZip.Engine.Zpaq;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+var zpaq = new ZpaqEngine();
 var sevenZip = new SevenZipEngine();
 var managed = new ManagedEngine();
 
@@ -16,16 +18,17 @@ var archiveArg = new Argument<FileInfo>("arşiv") { Description = "Arşiv dosyas
 var passwordOpt = new Option<string?>("--password", "-p") { Description = "Arşiv parolası (verilmezse gerektiğinde sorulur)" };
 var engineOpt = new Option<string>("--engine", "-e")
 {
-    Description = "Motor: auto, 7z veya managed",
+    Description = "Motor: auto, 7z, zpaq veya managed",
     DefaultValueFactory = _ => "auto",
 };
-engineOpt.AcceptOnlyFromAmong("auto", "7z", "managed");
+engineOpt.AcceptOnlyFromAmong("auto", "7z", "zpaq", "managed");
 
 ArchiveOpener OpenerFor(ParseResult result) => new(result.GetValue(engineOpt) switch
 {
     "7z" => new EngineRouter([sevenZip]),
+    "zpaq" => new EngineRouter([zpaq]),
     "managed" => new EngineRouter([managed]),
-    _ => new EngineRouter([sevenZip, managed]),
+    _ => new EngineRouter([zpaq, sevenZip, managed]),
 });
 
 OpenOptions OpenOptionsFor(ParseResult result) =>
@@ -68,6 +71,7 @@ var formats = new Command("formats", "Kullanılabilir motorları ve formatları 
 formats.SetAction(_ =>
 {
     Console.WriteLine("managed  : ZIP, TAR, tar.gz, GZip (okuma + yazma + test)");
+    Console.WriteLine($"zpaq     : {zpaq.ExecutablePath ?? "yok (zpaqfranz); .zpaq oluşturulamaz ve açılamaz"}");
     if (!sevenZip.IsAvailable)
     {
         Console.WriteLine("7-zip    : 7z.dll bulunamadı. Aranan konumlar:");
@@ -264,9 +268,9 @@ add.SetAction(async (result, ct) =>
 
     var preset = ResolvePreset(target.FullName, result);
     var needed = Capability.Write | (password is null ? Capability.None : Capability.Encrypt);
-    var engine = new EngineRouter([sevenZip, managed]).Resolve(preset.Format, needed);
-    if (volume is not null && engine != sevenZip)
-        throw new NotSupportedException("Ciltlere bölme 7z.dll gerektirir (AFU Zip'i yeniden kurun, 7-Zip kurun veya AFUZIP_7Z_DLL ayarlayın).");
+    var engine = new EngineRouter([zpaq, sevenZip, managed]).Resolve(preset.Format, needed);
+    if (volume is not null && engine == managed)
+        throw new NotSupportedException("Ciltlere bölme 7z.dll veya zpaq gerektirir.");
     var request = new CreateRequest(target.FullName, sources, preset, password, result.GetValue(headersOpt), volume, result.GetValue(threadsOpt),
         result.GetValue(memoryOpt) is { } limit ? ByteSize.Parse(limit) : null);
     await engine.CreateAsync(request, ConsoleProgress(), ct);
@@ -338,7 +342,9 @@ CompressionPreset ResolvePreset(string target, ParseResult result)
 
     if (result.GetValue(methodOpt) is { } id)
     {
-        var available = CompressionMethods.For(preset.Format, sevenZip.IsAvailable ? sevenZip.CanWrite : ManagedCanWrite);
+        bool CanWrite(ArchiveFormat fmt, string m) =>
+            fmt == ArchiveFormat.Zpaq ? zpaq.IsAvailable : (sevenZip.IsAvailable ? sevenZip.CanWrite(fmt, m) : ManagedCanWrite(fmt, m));
+        var available = CompressionMethods.For(preset.Format, CanWrite);
         var chosen = CompressionMethods.Find(id)!;
         if (!available.Contains(chosen))
             throw new NotSupportedException($"{preset.Format.DisplayName()} biçimi {chosen.Id} ile yazılamıyor. " +

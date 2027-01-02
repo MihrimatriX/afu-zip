@@ -70,17 +70,21 @@ public static class CompressionEstimator
         return (kind, Family(preset)) switch
         {
             (Kind.Compressed, _) => 0.99,
+            (Kind.Text, "zpaq") => preset.Level switch { <= 1 => 0.24, 2 => 0.18, 3 => 0.14, 4 => 0.12, _ => 0.10 },
             (Kind.Text, "lzma") => 0.16 * Lzma(preset, tuning),
             (Kind.Text, "zstd") => preset.Level >= 15 ? 0.17 : 0.25,
             (Kind.Text, "lz4") => 0.42,
             (Kind.Text, _) => 0.28,
+            (Kind.Binary, "zpaq") => preset.Level switch { <= 1 => 0.46, 2 => 0.38, 3 => 0.33, 4 => 0.30, _ => 0.27 },
             (Kind.Binary, "lzma") => 0.34 * Lzma(preset, tuning), // BCJ filtresiyle
             (Kind.Binary, "zstd") => preset.Level >= 15 ? 0.40 : 0.48,
             (Kind.Binary, "lz4") => 0.62,
             (Kind.Binary, _) => 0.50,
+            (Kind.RawMedia, "zpaq") => preset.Level >= 4 ? 0.42 : 0.52,
             (Kind.RawMedia, "lzma") => 0.55 * Lzma(preset, tuning),
             (Kind.RawMedia, "lz4") => 0.8,
             (Kind.RawMedia, _) => 0.65,
+            (_, "zpaq") => preset.Level >= 4 ? 0.48 : 0.56,
             (_, "lzma") => 0.57 * Lzma(preset, tuning),
             (_, "lz4") => 0.8,
             _ => 0.68,
@@ -116,6 +120,7 @@ public static class CompressionEstimator
             "BROTLI" => level switch { <= 4 => 20, <= 6 => 5, <= 9 => 0.6, _ => 0.17 },
             "DEFLATE" or "DEFLATE64" => level switch { <= 5 => 8, <= 7 => 5, _ => 1.2 },
             "BZIP2" => level switch { <= 6 => 1.5, _ => 0.55 },
+            "ZPAQ" => level switch { <= 1 => 35, 2 => 10, 3 => 3.0, 4 => 0.8, _ => 0.18 },
             _ => 2.0,
         };
         // Tek akışta çalışan yöntemler: iş parçacığı sayısı hızlandırmaz, ama işlemci de paylaşılmadığından biri daha hızlıdır.
@@ -130,6 +135,7 @@ public static class CompressionEstimator
 
     private static string Family(CompressionPreset preset) => preset.Method.ToUpperInvariant() switch
     {
+        "ZPAQ" => "zpaq",
         "LZMA" or "LZMA2" or "FLZMA2" or "PPMD" => "lzma",
         "ZSTD" or "BROTLI" => "zstd",
         "LZ4" or "LZ5" or "LIZARD" => "lz4",

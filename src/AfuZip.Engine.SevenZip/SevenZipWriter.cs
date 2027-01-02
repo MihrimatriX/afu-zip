@@ -46,7 +46,7 @@ internal static class SevenZipProperties
             ],
             "xz" => [("x", level), .. MethodParameters("LZMA2", tuning, prefix: ""), .. MemoryLimit(tuning), ("mt", mt)],
             "bzip2" => [("x", level), ("mt", mt)],
-            "zstd" => [("x", level), ("mt", mt)],
+            "zstd" or "lz4" or "lz5" or "lizard" or "brotli" => [("x", level), ("mt", mt)],
             "gzip" => [("x", level)],
             _ => [],
         };
@@ -109,8 +109,8 @@ internal static class SevenZipWriter
             return;
         }
 
-        // gzip, xz, bzip2, zstd tek akış biçimleridir: yalnızca bir dosya taşır.
-        if (preset.Format is ArchiveFormat.GZip or ArchiveFormat.Xz or ArchiveFormat.BZip2 or ArchiveFormat.Zstd &&
+        // gzip, xz, bzip2, zstd, lz4, lz5, lizard, brotli tek akış biçimleridir: yalnızca bir dosya taşır.
+        if (preset.Format.IsSingleStream() &&
             (sources.Count != 1 || sources[0].IsDirectory))
             throw new ArgumentException($"{preset.DisplayName} yalnızca tek bir dosyayı sıkıştırır; klasörler için tar.{Path.GetExtension(request.ArchivePath).TrimStart('.')} kullanın.");
 
@@ -134,7 +134,7 @@ internal static class SevenZipWriter
         {
             var library = reader.Library;
             var handler = reader.FormatName;
-            if (handler.ToLowerInvariant() is "gzip" or "bzip2" or "xz" or "zstd")
+            if (handler.ToLowerInvariant() is "gzip" or "bzip2" or "xz" or "zstd" or "lz4" or "lz5" or "lizard" or "brotli")
                 throw new NotSupportedException($"{handler} tek dosyalık bir sarmalayıcı; içindeki arşiv yerinde düzenlenemez, yeniden oluşturun.");
             if (reader.IsMultiVolume || System.Text.RegularExpressions.Regex.IsMatch(archivePath, @"\.\d{3}$"))
                 throw new NotSupportedException("Parçalara bölünmüş arşivler düzenlenemez; önce tek dosya olarak yeniden oluşturun.");
@@ -193,7 +193,7 @@ internal static class SevenZipWriter
         _ => new CompressionPreset(handler, handler, ArchiveFormat.Unknown, "Copy", 0, false, ""),
     };
 
-    /// <summary>tar.gz, tar.xz, tar.zst: önce tar geçici dosyaya, sonra tek akış olarak sıkıştırılır.</summary>
+    /// <summary>tar.gz, tar.xz, tar.zst, tar.lz4, tar.br, tar.lz5, tar.liz: önce tar geçici dosyaya, sonra tek akış olarak sıkıştırılır.</summary>
     private static void CreateTarWrapped(Func<string, string, SevenZipLibrary> libraryFor, CreateRequest request, IReadOnlyList<SourceItem> sources,
         IProgress<ArchiveProgress>? progress, CancellationToken ct)
     {
@@ -235,7 +235,7 @@ internal static class SevenZipWriter
     internal static string InnerTarName(string archiveName)
     {
         var lower = archiveName.ToLowerInvariant();
-        foreach (var compound in new[] { ".tar.gz", ".tar.xz", ".tar.zst", ".tar.bz2", ".tar.lz4" })
+        foreach (var compound in new[] { ".tar.gz", ".tar.xz", ".tar.zst", ".tar.bz2", ".tar.lz4", ".tar.br", ".tar.lz5", ".tar.liz" })
         {
             if (lower.EndsWith(compound, StringComparison.Ordinal))
                 return archiveName[..^(compound.Length - ".tar".Length)];

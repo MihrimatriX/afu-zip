@@ -52,7 +52,7 @@ public static class ShellRegistration
     public static IReadOnlyList<string> Extensions { get; } =
     [
         ".7z", ".zip", ".zipx", ".rar", ".cbz", ".cbr", ".tar", ".gz", ".tgz", ".bz2", ".tbz2", ".xz", ".txz",
-        ".zst", ".tzst", ".lz4", ".lzma", ".br", ".iso", ".cab", ".wim", ".esd", ".001",
+        ".zst", ".tzst", ".lz4", ".lz5", ".liz", ".lzma", ".br", ".zpaq", ".iso", ".cab", ".wim", ".esd", ".001",
     ];
 
     /// <param name="handlerDll">Explorer eklentisinin tam yolu; null ise sabit menüler yazılır.</param>

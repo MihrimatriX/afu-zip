@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\AfuZip.Core\AfuZip.Core.csproj" />
     <ProjectReference Include="..\..\src\AfuZip.Engine.Managed\AfuZip.Engine.Managed.csproj" />
     <ProjectReference Include="..\..\src\AfuZip.Engine.SevenZip\AfuZip.Engine.SevenZip.csproj" />
+    <ProjectReference Include="..\..\src\AfuZip.Engine.Zpaq\AfuZip.Engine.Zpaq.csproj" />
   </ItemGroup>
 
 </Project>

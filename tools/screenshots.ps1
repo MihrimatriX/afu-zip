@@ -41,7 +41,7 @@ function Wait-Window($proc) {
   for ($i = 0; $i -lt 60; $i++) { $proc.Refresh(); if ($proc.MainWindowHandle -ne 0) { return $proc.MainWindowHandle }; Start-Sleep -Milliseconds 500 }
   throw "Pencere açılmadı"
 }
-function Fit($hwnd, $w = 960, $h = 620) {
+function Fit($hwnd, $w = 1040, $h = 700) {
   $w = [Math]::Min($w, $screen.Width); $h = [Math]::Min($h, $screen.Height - 40)
   [Native]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, $w, $h, 0x0040) | Out-Null
 }
@@ -110,36 +110,48 @@ foreach ($n in 'Oyuncu', 'Dusman', 'Silah', 'Gorev', 'Kamera', 'Kayit') { Get-Co
 foreach ($n in 'AnaMenu', 'Envanter', 'Harita') { Get-Content "$src/Oyuncu.cs" | Set-Content -Encoding utf8 "$src/src/Arayuz/$n.cs" }
 foreach ($n in 'sokak', 'neon', 'gokyuzu', 'zemin') { Copy-Item docs/assets/og.png "$src/assets/dokular/$n.png" }
 Get-Content "$src/README.md" | Set-Content -Encoding utf8 "$src/docs/TASARIM.md"
-$archive = Join-Path (Resolve-Path $Work) "proje.7z"
+$workFull = (Resolve-Path $Work).Path
+$archive = Join-Path $workFull "proje.7z"
 Push-Location $src; & "C:\Program Files\7-Zip\7z.exe" a $archive * | Out-Null; Pop-Location
+# Yerel dosya yöneticisi ekran görüntüsünde dolu ve gerçekçi bir klasör görünsün
+Copy-Item "$src/README.md" (Join-Path $workFull "notlar.md")
+Copy-Item "$src/kayit.json" (Join-Path $workFull "ayarlar.json")
+Copy-Item "$src/kapak.png" (Join-Path $workFull "ekran.png")
+$zpaqExe = Join-Path (Split-Path $Exe) "native\zpaqfranz.exe"
+if (Test-Path $zpaqExe) {
+  Push-Location $src; & $zpaqExe a (Join-Path $workFull "yedek.zpaq") README.md Oyuncu.cs kayit.json -m1 | Out-Null; Pop-Location
+}
 
-# --- 1-3: karşılama, ayarlar, oluşturma ---------------------------------------------------------
+# --- 1-3: yerel dosya yöneticisi (ana pencere), ayarlar, oluşturma diyaloğu -----------------------
+$settings = Join-Path $env:LOCALAPPDATA "AfuZip\settings.json"
+New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
+@{ LastFolder = $workFull; HideShellSuggestion = $true } | ConvertTo-Json | Set-Content -Encoding utf8 $settings
 $p = Start-Process -FilePath $Exe -PassThru
 $h = Wait-Window $p; Fit $h; Start-Sleep -Seconds 3
 Shot $h "01-karsilama"
 # Ayarlar bir sekmede açılır; Ctrl+W ile kapanır.
 try { Click $h "Ayarlar"; Start-Sleep -Seconds 2; Shot $h "02-ayarlar"; Keys $h "^w"; Start-Sleep -Seconds 1 } catch { Write-Host "Ayarlar: $_" }
-try { Keys $h "^n"; Start-Sleep -Seconds 2; Shot $h "03-olustur"; Keys $h "{ESC}" } catch { Write-Host "Oluştur: $_" }
+try { Select-Entry $h "proje"; Start-Sleep -Milliseconds 500; Click $h "Ekle"; Start-Sleep -Seconds 2; Shot $h "03-olustur"; Keys $h "{ESC}" } catch {
+  Write-Host "Oluştur (Ekle): $_"
+  try { Keys $h "^n"; Start-Sleep -Seconds 2; Shot $h "03-olustur"; Keys $h "{ESC}" } catch { Write-Host "Oluştur (Ctrl+N): $_" }
+}
 $p.CloseMainWindow() | Out-Null; $p.WaitForExit(15000) | Out-Null
 
-# --- 4-7: arşiv, normal mod, sağ tık, arşiv bilgisi, test bildirimi ---------------------------------
+# --- 4-7: arşiv, sağ tık, arşiv bilgisi, test bildirimi -------------------------------------------
 $p = Start-Process -FilePath $Exe -ArgumentList "`"$archive`"" -PassThru
 $h = Wait-Window $p; Fit $h; Start-Sleep -Seconds 5
 Shot $h "04-arsiv"
-try { Toggle $h "Kompakt görünüm"; Start-Sleep -Seconds 1; Shot $h "04b-arsiv-normal"; Toggle $h "Kompakt görünüm"; Start-Sleep -Seconds 1 } catch { Write-Host "Normal görünüm: $_" }
 # Sağ tık menüsü (klavyeden Shift+F10)
 try { $el = Find $h "Oyuncu.cs"; (Act $el ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select(); $el.SetFocus(); Keys $h "+{F10}"; Start-Sleep -Seconds 1; Shot $h "05-sag-tik"; Keys $h "{ESC}" } catch { Write-Host "Sağ tık: $_" }
-try { Click $h "Arşiv bilgisi"; Start-Sleep -Seconds 1; Shot $h "06-bilgi"; Keys $h "{ESC}" } catch { Write-Host "Arşiv bilgisi: $_" }
+try { Click $h "Bilgi"; Start-Sleep -Seconds 1; Shot $h "06-bilgi"; Keys $h "{ESC}" } catch { Write-Host "Arşiv bilgisi: $_" }
 # Test bitince alttaki kısa bildirim
 try { Click $h "Test et"; Start-Sleep -Seconds 3; Shot $h "07-test" } catch { Write-Host "Test: $_" }
-# Sekmeyi kapatınca son açılanlarla başlangıç ekranı
+# Sekmeyi kapatınca yerel dosya yöneticisine dönüş
 try { Keys $h "^w"; Start-Sleep -Seconds 1; Shot $h "01b-baslangic-son" } catch { Write-Host "Başlangıç (son): $_" }
 $p.CloseMainWindow() | Out-Null; $p.WaitForExit(15000) | Out-Null
 
 # --- 8: koyu tema, klasör ağacı ve tüm sütunlar açık (ayar dosyası elle yazılır) --------------------
-$settings = Join-Path $env:LOCALAPPDATA "AfuZip\settings.json"
-New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
-'{ "Theme": "Dark", "ShowFolderTree": true, "ShowTypeColumn": true, "ShowRatioColumn": true, "ShowMethodColumn": true, "ShowPackedColumn": true }' | Set-Content -Encoding utf8 $settings
+@{ Theme = "Dark"; ShowFolderTree = $true; ShowTypeColumn = $true; ShowRatioColumn = $true; ShowMethodColumn = $true; ShowPackedColumn = $true; LastFolder = $workFull; HideShellSuggestion = $true } | ConvertTo-Json | Set-Content -Encoding utf8 $settings
 $p = Start-Process -FilePath $Exe -ArgumentList "`"$archive`"" -PassThru
 $h = Wait-Window $p; Fit $h; Start-Sleep -Seconds 5
 try { Select-Entry $h "src"; Start-Sleep -Seconds 1; Shot $h "08-koyu" } catch { Write-Host "Koyu: $_"; Shot $h "08-koyu" }

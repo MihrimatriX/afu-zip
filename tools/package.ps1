@@ -1,4 +1,4 @@
-﻿# AFU Zip'in dağıtılan paketini üretir: uygulama, arşiv motorları ve Explorer eklentisi tek klasörde; o klasörden
+# AFU Zip'in dağıtılan paketini üretir: uygulama, arşiv motorları ve Explorer eklentisi tek klasörde; o klasörden
 # taşınabilir zip ve kurulum programı. GitHub'daki paketler de (package.yml, release.yml) bu betikle yapılır.
 #
 #   ./tools/package.ps1                                 # x64, sürüm Directory.Build.props'tan
@@ -52,7 +52,7 @@ dotnet publish (Join-Path $root 'src/AfuZip.App') -c Release "-p:Platform=$Platf
 if ($LASTEXITCODE) { throw "Uygulama yayımlanamadı" }
 
 $required = @(
-  'AfuZip.exe', '7z.dll', '7z-zs.dll', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt'
+  'AfuZip.exe', '7z.dll', '7z-zs.dll', 'zpaqfranz.exe', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt', 'zpaqfranz-License.txt'
   'Assets/AfuZip.ico', 'Assets/Arsiv.ico'
 )
 if (-not $SkipShell) { $required += 'AfuZip.ShellExtension.dll' }

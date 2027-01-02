@@ -4,6 +4,7 @@ using AfuZip.App.Views;
 using AfuZip.Core;
 using AfuZip.Engine.Managed;
 using AfuZip.Engine.SevenZip;
+using AfuZip.Engine.Zpaq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.UI.Dispatching;
@@ -43,7 +44,9 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, e) => AppLog.Error("Gözlenmeyen görev istisnası", e.Exception);
 
         var builder = Host.CreateApplicationBuilder();
-        // Kayıt sırası motor önceliğidir: önce 7z.dll, bulunamazsa yönetilen motor.
+        // Kayıt sırası motor önceliğidir: ZPAQ (.zpaq için), ardından 7z.dll, bulunamazsa yönetilen motor.
+        builder.Services.AddSingleton<ZpaqEngine>();
+        builder.Services.AddSingleton<IArchiveEngine>(sp => sp.GetRequiredService<ZpaqEngine>());
         builder.Services.AddSingleton<SevenZipEngine>();
         builder.Services.AddSingleton<IArchiveEngine>(sp => sp.GetRequiredService<SevenZipEngine>());
         builder.Services.AddSingleton<IArchiveEngine, ManagedEngine>();

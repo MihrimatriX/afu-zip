@@ -20,6 +20,10 @@ public static class FormatSniffer
         (0, [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00], ArchiveFormat.Xz),
         (0, [0x28, 0xB5, 0x2F, 0xFD], ArchiveFormat.Zstd),
         (0, [0x04, 0x22, 0x4D, 0x18], ArchiveFormat.Lz4),
+        (0, [0x05, 0x22, 0x4D, 0x18], ArchiveFormat.Lz5),
+        (0, [0x06, 0x22, 0x4D, 0x18], ArchiveFormat.Lizard),
+        (0, [0x37, 0x6B, 0x53, 0x74, 0xA0, 0x31, 0x83, 0xD3, 0x8C, 0xB2, 0x28, 0xB0, 0xD3, 0x7A, 0x50, 0x51], ArchiveFormat.Zpaq), // ZPAQ locator + "zPQ"
+        (0, [0x7A, 0x50, 0x51], ArchiveFormat.Zpaq),                  // "zPQ" (locatorsız ham ZPAQ)
         (0, [0x1F, 0x8B], ArchiveFormat.GZip),
         (0, [0x42, 0x5A, 0x68], ArchiveFormat.BZip2),                  // "BZh"
         (0, [0x4D, 0x53, 0x43, 0x46], ArchiveFormat.Cab),              // "MSCF"
@@ -41,9 +45,12 @@ public static class FormatSniffer
         [".bz2"] = ArchiveFormat.BZip2, [".tbz2"] = ArchiveFormat.BZip2,
         [".xz"] = ArchiveFormat.Xz, [".txz"] = ArchiveFormat.Xz,
         [".zst"] = ArchiveFormat.Zstd, [".tzst"] = ArchiveFormat.Zstd,
-        [".lz4"] = ArchiveFormat.Lz4,
-        [".br"] = ArchiveFormat.Brotli,  // Brotli'nin imzası yok
+        [".lz4"] = ArchiveFormat.Lz4, [".tlz4"] = ArchiveFormat.Lz4,
+        [".lz5"] = ArchiveFormat.Lz5, [".tlz5"] = ArchiveFormat.Lz5,
+        [".liz"] = ArchiveFormat.Lizard, [".tliz"] = ArchiveFormat.Lizard,
+        [".br"] = ArchiveFormat.Brotli, [".tbr"] = ArchiveFormat.Brotli,  // Brotli'nin imzası yok
         [".lzma"] = ArchiveFormat.Lzma,  // LZMA-alone'un güvenilir imzası yok
+        [".zpaq"] = ArchiveFormat.Zpaq,  // Şifreli ZPAQ dosyaları salt ile başlar, uzantıdan tanınır
         [".iso"] = ArchiveFormat.Iso,
         [".cab"] = ArchiveFormat.Cab,
         [".wim"] = ArchiveFormat.Wim, [".esd"] = ArchiveFormat.Wim,

@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(BundleEngine)' == 'true' And '$(HasEngine)' == 'true'">
-    <None Include="$(EngineDir)*.dll;$(EngineDir)*.txt;$(MSBuildThisFileDirectory)licenses/7-Zip-ZS-codecs.txt"
+    <None Include="$(EngineDir)*.dll;$(EngineDir)*.exe;$(EngineDir)*.txt;$(MSBuildThisFileDirectory)licenses/7-Zip-ZS-codecs.txt;$(MSBuildThisFileDirectory)licenses/zpaqfranz-License.txt"
           Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

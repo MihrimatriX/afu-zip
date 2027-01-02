@@ -77,11 +77,11 @@ public sealed class ShellJob : ObservableObject
     }
 }
 
-/// <summary>Sağ tık komutlarının işleri: pencere açmadan arşivi çıkarır, test eder ya da sıkıştırır.</summary>
+/// <summary>Sağ tık komutlarının ve disk gezgini hızlı işlemlerinin işleri: arşivi çıkarır, test eder ya da sıkıştırır.</summary>
 public sealed class ShellActions(ArchiveOpener opener, TaskQueue queue, UiPasswordProvider passwords, EngineRouter router,
-    SevenZipEngine sevenZip)
+    SevenZipEngine sevenZip, AfuZip.Engine.Zpaq.ZpaqEngine zpaq)
 {
-    public ShellJob Extract(string archivePath, bool toNewFolder)
+    public ShellJob Extract(string archivePath, bool toNewFolder, string? explicitDestination = null)
     {
         var name = Path.GetFileName(archivePath);
         var job = new ShellJob { Subject = name, Verb = "çıkarıldı" };
@@ -89,12 +89,15 @@ public sealed class ShellActions(ArchiveOpener opener, TaskQueue queue, UiPasswo
         {
             await using var reader = await passwords.RetryAsync(() => opener.OpenAsync(archivePath, new OpenOptions(Passwords: passwords), ct));
             var baseDirectory = Path.GetDirectoryName(archivePath)!;
-            var destination = toNewFolder || SettingsStore.Current.ExtractHere == ExtractHereMode.AlwaysFolder
-                ? SmartExtract.FolderFor(name, baseDirectory)
-                : SmartExtract.ResolveDestination(name, reader.Entries, baseDirectory);
+            var destination = explicitDestination is { Length: > 0 }
+                ? explicitDestination
+                : toNewFolder || SettingsStore.Current.ExtractHere == ExtractHereMode.AlwaysFolder
+                    ? SmartExtract.FolderFor(name, baseDirectory)
+                    : SmartExtract.ResolveDestination(name, reader.Entries, baseDirectory);
 
+            var cleanable = explicitDestination is null && destination != baseDirectory ? destination : null;
             var result = await passwords.RetryAsync(
-                () => SmartExtract.CleanUpOnFailureAsync(destination == baseDirectory ? null : destination,
+                () => SmartExtract.CleanUpOnFailureAsync(cleanable,
                     () => reader.ExtractAsync(null, new ExtractionOptions(destination) { Passwords = passwords }, task, ct)),
                 nothingDone: r => r.Extracted == 0);
             // Tek kök klasör arşivin yanına çıktıysa klasörün kendisi gösterilir, üst klasör değil.
@@ -131,7 +134,7 @@ public sealed class ShellActions(ArchiveOpener opener, TaskQueue queue, UiPasswo
 
     public ShellJob Compress(IReadOnlyList<string> sources, string? presetId)
     {
-        var preset = CompressionPreset.ForEngines(presetId, sevenZip.IsAvailable, sevenZip.HasZstd);
+        var preset = CompressionPreset.ForEngines(presetId, sevenZip.IsAvailable, sevenZip.HasZstd, zpaq.IsAvailable);
         var target = ArchiveNaming.Unique(ArchiveNaming.DefaultTarget(sources, ArchiveNaming.ExtensionFor(preset)));
         var name = Path.GetFileName(target);
         var job = new ShellJob { Subject = name, Verb = "oluşturuldu", RevealPath = target };

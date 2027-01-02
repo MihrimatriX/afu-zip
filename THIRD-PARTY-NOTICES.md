@@ -12,6 +12,7 @@ AFU Zip'in kendi kodu [MIT lisansı](LICENSE) ile dağıtılır. Aşağıdaki bi
 | unRAR kodu (7-Zip içinde) | unRAR lisansı | RAR arşivleri yalnızca okunur. unRAR lisansı, kodun RAR sıkıştırma algoritmasını yeniden oluşturmak için kullanılmasını yasaklar; AFU Zip RAR oluşturmaz. |
 | [7-Zip ZS](https://github.com/mcmilk/7-Zip-zstd) 26.05-v1.5.7-R1 (`7z-zs.dll`) | GNU LGPL 2.1 veya sonrası, BSD 3-clause, unRAR kısıtı | Resmî paketteki `7z.dll`; içeriği değiştirilmeden, yalnızca adı `7z-zs.dll` yapılarak alınır (SHA-256 `tools/fetch-engine.ps1`'de sabit). Ayrı bir DLL olarak dinamik yüklenir ve başka bir sürümle değiştirilebilir. Lisans metni `7-Zip-ZS-License.txt`; kaynak kodu [mcmilk/7-Zip-zstd](https://github.com/mcmilk/7-Zip-zstd). Depoda yer almaz. |
 | Zstandard, Brotli, LZ4, LZ5, Lizard, Fast LZMA2 (7-Zip ZS içinde) | BSD ve MIT türü lisanslar | Metinleri pakette `7-Zip-ZS-codecs.txt` olarak gelir ([licenses/](licenses/7-Zip-ZS-codecs.txt)). |
+| [zpaqfranz](https://github.com/fcorbelli/zpaqfranz) 67.1 (`zpaqfranz.exe`) | MIT | Matt Mahoney'nin kamu malı ZPAQ standardının modern uygulaması. Resmî paketten SHA-256 doğrulamasıyla alınır (`tools/fetch-engine.ps1`). Lisans metni pakette `zpaqfranz-License.txt` olarak gelir ([licenses/](licenses/zpaqfranz-License.txt)). |
 
 ### Yazı tipi
 

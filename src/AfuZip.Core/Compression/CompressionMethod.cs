@@ -39,8 +39,9 @@ public static class CompressionMethods
         new("ZSTD", "Zstandard", "hızlı, açması çok hızlı", 0, 22, 3),
         new("BROTLI", "Brotli", "web içeriği", 0, 11, 5),
         new("LZ4", "LZ4", "en hızlı", 0, 12, 1),
-        new("LZ5", "LZ5", "", 0, 15, 1),
-        new("LIZARD", "Lizard", "", 10, 49, 17),
+        new("LZ5", "LZ5", "hızlı ve dengeli", 0, 15, 1),
+        new("LIZARD", "Lizard", "çok hızlı açma", 10, 49, 17),
+        new("ZPAQ", "ZPAQ", "maksimum sıkıştırma, tekilleştirme", 0, 5, 3),
         new("Copy", "Sıkıştırma yok", "yalnızca paketle", 0, 0, 0),
     ];
 
@@ -55,10 +56,15 @@ public static class CompressionMethods
         {
             ArchiveFormat.SevenZip => ["FLZMA2", "LZMA2", "ZSTD", "LZ4", "BROTLI", "PPMD", "LZMA", "BZip2", "LZ5", "LIZARD", "Copy"],
             ArchiveFormat.Zip => ["Deflate", "ZSTD", "LZMA", "PPMD", "BZip2", "Deflate64", "Copy"],
+            ArchiveFormat.Zpaq => ["ZPAQ"],
             ArchiveFormat.GZip => ["Deflate"],
             ArchiveFormat.Xz => ["LZMA2"],
             ArchiveFormat.BZip2 => ["BZip2"],
             ArchiveFormat.Zstd => ["ZSTD"],
+            ArchiveFormat.Lz4 => ["LZ4"],
+            ArchiveFormat.Lz5 => ["LZ5"],
+            ArchiveFormat.Lizard => ["LIZARD"],
+            ArchiveFormat.Brotli => ["BROTLI"],
             _ => ["Copy"],
         };
         return [.. ids.Where(id => canWrite(format, id)).Select(id => Find(id)!)];

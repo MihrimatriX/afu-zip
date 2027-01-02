@@ -2,11 +2,12 @@ using System.Collections.ObjectModel;
 using AfuZip.App.Services;
 using AfuZip.Core;
 using AfuZip.Engine.SevenZip;
+using AfuZip.Engine.Zpaq;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AfuZip.App.ViewModels;
 
-/// <summary>Pencere düzeyi: sekmeler, son açılanlar, biten işlerin duyurulması.</summary>
+/// <summary>Pencere düzeyi: yerel dosya yöneticisi, sekmeler, son açılanlar, biten işlerin duyurulması.</summary>
 public sealed class MainViewModel : ObservableObject
 {
     private readonly ArchiveOpener _opener;
@@ -15,15 +16,19 @@ public sealed class MainViewModel : ObservableObject
     private readonly RecentArchives _recent;
     private readonly EngineRouter _router;
     private readonly SevenZipEngine _sevenZip;
+    private readonly ZpaqEngine _zpaq;
+    private readonly ShellActions _shellActions;
 
     private ArchiveTabViewModel? _selectedTab;
     private bool _isBusy;
 
     public MainViewModel(ArchiveOpener opener, TaskQueue queue, UiPasswordProvider passwords, RecentArchives recent,
-        EngineRouter router, SevenZipEngine sevenZip)
+        EngineRouter router, SevenZipEngine sevenZip, ZpaqEngine zpaq, ShellActions shellActions)
     {
         _router = router;
         _sevenZip = sevenZip;
+        _zpaq = zpaq;
+        _shellActions = shellActions;
         _opener = opener;
         _queue = queue;
         _passwords = passwords;
@@ -52,10 +57,12 @@ public sealed class MainViewModel : ObservableObject
         };
     }
 
+    public DiskBrowserViewModel Disk { get; } = new();
     public ObservableCollection<ArchiveTabViewModel> Tabs { get; } = [];
     public ObservableCollection<RecentItem> Recent { get; } = [];
 
     public SevenZipEngine Engine => _sevenZip;
+    public ZpaqEngine Zpaq => _zpaq;
 
     public ArchiveTabViewModel? SelectedTab
     {
@@ -128,12 +135,34 @@ public sealed class MainViewModel : ObservableObject
         await tab.DisposeAsync();
     }
 
+    /// <summary>Yerel diskte seçili bir arşivi açmadan doğrudan çıkarır (WinRAR / 7-Zip gibi).</summary>
+    public ShellJob ExtractArchiveDirect(string archivePath, bool toNewFolder, string? explicitDestination = null) =>
+        _shellActions.Extract(archivePath, toNewFolder, explicitDestination);
+
+    /// <summary>Yerel diskte seçili bir arşivi açmadan doğrudan test eder.</summary>
+    public ShellJob TestArchiveDirect(string archivePath) =>
+        _shellActions.Test(archivePath);
+
     // --- Oluşturma ---------------------------------------------------------------------------------
 
     /// <summary>Oluşturma diyaloğu ayarlardaki varsayılan sıkıştırmayla açılır.</summary>
     public CreateArchiveViewModel NewCreateArchive(IEnumerable<string> sources)
     {
-        var viewModel = new CreateArchiveViewModel(sources, _sevenZip.IsAvailable ? _sevenZip.CanWrite : null);
+        bool CanWrite(ArchiveFormat format, string method)
+        {
+            if (format == ArchiveFormat.Zpaq)
+                return _zpaq.IsAvailable && method.Equals("ZPAQ", StringComparison.OrdinalIgnoreCase);
+            if (_sevenZip.IsAvailable)
+                return _sevenZip.CanWrite(format, method);
+            return format switch
+            {
+                ArchiveFormat.Zip => method is "Deflate" or "Copy",
+                ArchiveFormat.GZip => method == "Deflate",
+                _ => format == ArchiveFormat.Tar,
+            };
+        }
+
+        var viewModel = new CreateArchiveViewModel(sources, CanWrite, hasSevenZip: _sevenZip.IsAvailable, hasZpaq: _zpaq.IsAvailable);
         var preferred = viewModel.Presets.ToList()
             .FindIndex(p => string.Equals(p.Preset.Id, SettingsStore.Current.DefaultPreset, StringComparison.OrdinalIgnoreCase));
         if (preferred >= 0 && preferred != viewModel.SelectedPresetIndex)
@@ -161,6 +190,8 @@ public sealed class MainViewModel : ObservableObject
                         $@"^{System.Text.RegularExpressions.Regex.Escape(Path.GetFileName(request.ArchivePath))}\.\d{{3}}$"))
                     .Sum(f => new FileInfo(f).Length);
 
+            if (ui is not null)
+                ui.Post(_ => Disk.Refresh(), null);
             if (SettingsStore.Current.OpenArchiveWhenCreated && ui is not null)
                 ui.Post(_ => _ = OpenAsync(first), null);
             task.ResultPath = first;

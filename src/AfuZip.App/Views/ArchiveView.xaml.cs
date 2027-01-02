@@ -64,7 +64,7 @@ public sealed partial class ArchiveView : UserControl
 
     public ArchiveTabViewModel ViewModel { get; }
 
-    // --- Çıkarma ve test -------------------------------------------------------------------------
+    // --- Çıkarma ve test (ana pencere araç çubuğundan ve menüden de çağrılır) --------------------
 
     /// <summary>Uzun süren her iş ilerleme penceresinde görünür; hemen bitenler pencere açmaz (<see cref="App.ShowJob"/>).</summary>
     private static void Show(ShellJob? job)
@@ -76,16 +76,55 @@ public sealed partial class ArchiveView : UserControl
     /// <summary>Seçim varsa yalnızca seçilenler, yoksa arşivin tamamı.</summary>
     private ExtractScope Scope => ViewModel.HasSelection ? ExtractScope.Selection : ExtractScope.All;
 
-    private void OnExtract(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(Scope));
+    public void ExtractHere() => Show(ViewModel.ExtractHere(Scope));
+    public void ExtractAllHere() => Show(ViewModel.ExtractHere(ExtractScope.All));
 
-    private void OnExtractAllHere(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(ExtractScope.All));
-
-    private async void OnExtractTo(object sender, RoutedEventArgs e)
+    public async Task ExtractToAsync()
     {
         var scope = Scope;
         if (await PickFolderAsync() is { } folder)
             Show(ViewModel.ExtractTo(scope, folder));
     }
+
+    public async Task ExtractAllToAsync()
+    {
+        if (await PickFolderAsync() is { } folder)
+            Show(ViewModel.ExtractTo(ExtractScope.All, folder));
+    }
+
+    public void TestArchive() => Show(ViewModel.Test());
+    public Task AddFilesAsync() => PickAndAddFilesAsync();
+    public Task AddFolderAsync() => PickAndAddFolderAsync();
+    public Task DeleteSelectedAsync() => ConfirmDeleteAsync();
+
+    public async Task RenameSelectedAsync()
+    {
+        if (EntriesList.SelectedItem is EntryItem { IsParent: false } item)
+            await PromptRenameAsync(item);
+    }
+
+    public void SelectAll()
+    {
+        EntriesList.SelectedItems.Clear();
+        foreach (var item in ViewModel.Items)
+        {
+            if (!item.IsParent)
+                EntriesList.SelectedItems.Add(item);
+        }
+    }
+
+    public void InvertSelection()
+    {
+        var current = EntriesList.SelectedItems.OfType<EntryItem>().ToHashSet();
+        EntriesList.SelectedItems.Clear();
+        foreach (var item in ViewModel.Items)
+        {
+            if (!item.IsParent && !current.Contains(item))
+                EntriesList.SelectedItems.Add(item);
+        }
+    }
+
+    public void FocusSearch() => SearchBox.Focus(FocusState.Programmatic);
 
     private void OnExtractSelectionHere(object sender, RoutedEventArgs e) => Show(ViewModel.ExtractHere(ExtractScope.Selection));
 
@@ -95,13 +134,8 @@ public sealed partial class ArchiveView : UserControl
             Show(ViewModel.ExtractTo(ExtractScope.Selection, folder));
     }
 
-    private async void OnExtractAllTo(object sender, RoutedEventArgs e)
-    {
-        if (await PickFolderAsync() is { } folder)
-            Show(ViewModel.ExtractTo(ExtractScope.All, folder));
-    }
-
-    private void OnTest(object sender, RoutedEventArgs e) => Show(ViewModel.Test());
+    private void OnExtractAllHere(object sender, RoutedEventArgs e) => ExtractAllHere();
+    private async void OnExtractAllTo(object sender, RoutedEventArgs e) => await ExtractAllToAsync();
 
     private async Task<string?> PickFolderAsync()
     {
@@ -375,7 +409,8 @@ public sealed partial class ArchiveView : UserControl
         {
             EntriesList.SelectedItem = null;
         }
-        if (EntriesList.SelectedItems.Count == 0)
+        if (EntriesList.SelectedItems.Count == 0 ||
+            (EntriesList.SelectedItems.Count == 1 && ((EntryItem)EntriesList.SelectedItems[0]).IsParent))
         {
             _emptyMenu.ShowAt(EntriesList, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
             return;
@@ -396,7 +431,9 @@ public sealed partial class ArchiveView : UserControl
 
     // --- Düzenleme -------------------------------------------------------------------------------
 
-    private async void OnAddFiles(object sender, RoutedEventArgs e)
+    private async void OnAddFiles(object sender, RoutedEventArgs e) => await PickAndAddFilesAsync();
+
+    private async Task PickAndAddFilesAsync()
     {
         var picker = new FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandle());
@@ -406,7 +443,9 @@ public sealed partial class ArchiveView : UserControl
             await AddWithConfirmationAsync([.. files.Select(f => f.Path)]);
     }
 
-    private async void OnAddFolder(object sender, RoutedEventArgs e)
+    private async void OnAddFolder(object sender, RoutedEventArgs e) => await PickAndAddFolderAsync();
+
+    private async Task PickAndAddFolderAsync()
     {
         if (await PickFolderAsync() is { } folder)
             await AddWithConfirmationAsync([folder]);
@@ -464,13 +503,13 @@ public sealed partial class ArchiveView : UserControl
 
     private async void OnRename(object sender, RoutedEventArgs e)
     {
-        if (EntriesList.SelectedItem is EntryItem item)
+        if (EntriesList.SelectedItem is EntryItem { IsParent: false } item)
             await PromptRenameAsync(item);
     }
 
     private async Task ConfirmDeleteAsync()
     {
-        var selected = EntriesList.SelectedItems.OfType<EntryItem>().ToList();
+        var selected = EntriesList.SelectedItems.OfType<EntryItem>().Where(i => !i.IsParent).ToList();
         if (selected.Count == 0)
             return;
 
@@ -524,7 +563,7 @@ public sealed partial class ArchiveView : UserControl
     /// </summary>
     private void OnDragItemsStarting(object sender, DragItemsStartingEventArgs e)
     {
-        var items = e.Items.OfType<EntryItem>().ToList();
+        var items = e.Items.OfType<EntryItem>().Where(i => !i.IsParent).ToList();
         if (items.Count == 0 || !ViewModel.HasArchive)
         {
             e.Cancel = true;
@@ -607,7 +646,7 @@ public sealed partial class ArchiveView : UserControl
         UpdateColumns(ListPane.ActualWidth);
     }
 
-    /// <summary>Kompakt ve normal görünüm yoğunluğu: araç çubukları, liste satırları ve başlık hizası birlikte değişir.</summary>
+    /// <summary>Kompakt ve normal görünüm yoğunluğu: gezinme çubuğu, liste satırları ve başlık hizası birlikte değişir.</summary>
     private void ApplyDensity()
     {
         var settings = SettingsStore.Current;
@@ -615,7 +654,6 @@ public sealed partial class ArchiveView : UserControl
         var resources = Application.Current.Resources;
 
         NavBarRow.Height = new GridLength(compact ? 36 : 42);
-        CommandBarRow.Height = new GridLength(compact ? 36 : 42);
         HeaderRow.Height = new GridLength(compact ? 26 : 28);
         StatusBarRow.Height = new GridLength(compact ? 24 : 28);
 
@@ -627,49 +665,13 @@ public sealed partial class ArchiveView : UserControl
         BackButton.Style = iconStyle;
         ForwardButton.Style = iconStyle;
         UpButton.Style = iconStyle;
-        ColumnsButton.Style = iconStyle;
-
-        var actionHeight = compact ? 28 : 32;
-        ExtractButton.Height = actionHeight;
-        ExtractMenuButton.Height = actionHeight;
-        ExtractButton.Padding = compact ? new Thickness(10, 0, 10, 0) : new Thickness(12, 0, 12, 0);
-        ExtractButtonText.FontSize = compact ? 13 : 14;
-
-        var toolbarStyle = (Style)resources[compact ? "CompactToolbarButtonStyle" : "NormalToolbarButtonStyle"];
-        AddButton.Style = toolbarStyle;
-        DeleteButton.Style = toolbarStyle;
-        TestButton.Style = toolbarStyle;
-        InfoButton.Style = toolbarStyle;
-
-        TreeToggleButton.IsChecked = settings.ShowFolderTree;
-        TreeToggleButton.Height = compact ? 26 : 28;
-        TreeToggleButton.Width = compact ? 28 : 32;
-
-        DensityToggleButton.IsChecked = compact;
-        DensityToggleButton.Height = compact ? 26 : 28;
-        DensityLabel.Text = compact ? "Kompakt" : "Normal";
-        ToolTipService.SetToolTip(DensityToggleButton, compact
-            ? "Kompakt görünüm açık — Normal görünüme geçmek için tıklayın"
-            : "Normal görünüm — Kompakt görünüme geçmek için tıklayın");
 
         HeaderGrid.Padding = compact ? new Thickness(10, 0, 10, 0) : new Thickness(14, 0, 12, 0);
         EntriesList.ItemContainerStyle = (Style)resources[compact ? "CompactRowStyle" : "NormalRowStyle"];
         FolderList.ItemContainerStyle = (Style)resources[compact ? "CompactFolderRowStyle" : "NormalFolderRowStyle"];
     }
 
-    private void OnTreeToggleClick(object sender, RoutedEventArgs e) =>
-        SettingsStore.Update(x => x.ShowFolderTree = TreeToggleButton.IsChecked == true);
-
-    private void OnDensityToggleClick(object sender, RoutedEventArgs e) =>
-        SettingsStore.Update(x => x.Density = DensityToggleButton.IsChecked == true ? UiDensity.Compact : UiDensity.Normal);
-
-    private void OnColumnsClick(object sender, RoutedEventArgs e) =>
-        ColumnMenu.ShowAt(ColumnsButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
-        {
-            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight,
-        });
-
-    /// <summary>Dar pencerede ağaç ve ikincil düğme etiketleri gizlenir; liste ve komutlar okunur kalır.</summary>
+    /// <summary>Dar pencerede ağaç gizlenir; liste okunur kalır.</summary>
     private void LayOutTree()
     {
         var settings = SettingsStore.Current;
@@ -680,12 +682,6 @@ public sealed partial class ArchiveView : UserControl
         TreeColumn.Width = new GridLength(visible ? width : 0);
         FolderList.Visibility = TreeSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         SearchColumn.Width = new GridLength(total is > 0 and < 720 ? 148 : compact ? 210 : 230);
-
-        DensityLabel.Visibility = total <= 0 || total >= 780 ? Visibility.Visible : Visibility.Collapsed;
-        var showSecondaryLabels = total <= 0 || total >= 660;
-        TestLabel.Visibility = showSecondaryLabels ? Visibility.Visible : Visibility.Collapsed;
-        InfoLabel.Visibility = showSecondaryLabels ? Visibility.Visible : Visibility.Collapsed;
-        DeleteLabel.Visibility = total <= 0 || total >= 580 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnBodySizeChanged(object sender, SizeChangedEventArgs e)
@@ -826,10 +822,10 @@ public sealed partial class ArchiveView : UserControl
     }
 
     /// <summary>Arşiv bilgisi, düğmesinin altında düzenli bir tabloda.</summary>
-    private void OnShowInfo(object sender, RoutedEventArgs e)
+    public void ShowInfo(FrameworkElement anchor)
     {
         var resources = Application.Current.Resources;
-        var panel = new StackPanel { Spacing = 8, MinWidth = 240, MaxWidth = 360 };
+        var panel = new StackPanel { Spacing = 8, MinWidth = 260, MaxWidth = 380 };
         panel.Children.Add(new TextBlock
         {
             Text = ViewModel.Title,
@@ -874,7 +870,7 @@ public sealed partial class ArchiveView : UserControl
         }
 
         new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft }
-            .ShowAt(InfoButton);
+            .ShowAt(anchor);
     }
 
     // --- Klavye kısayolları ----------------------------------------------------------------------

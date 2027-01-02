@@ -82,6 +82,9 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     /// <summary>Üst klasöre ya da geriye gidilince, içinden çıkılan klasör listede seçilsin (Explorer gibi).</summary>
     public event Action<EntryItem>? ItemRevealed;
 
+    /// <summary>Arşivin kökünde ".." ya da Yukarı seçildiğinde: arşivin bulunduğu yerel klasöre dön.</summary>
+    public event Action? ExitArchiveRequested;
+
     private IReadOnlyList<(string Label, string Value)> _archiveInfoRows = [];
     private IReadOnlyList<string> _archiveWarnings = [];
 
@@ -129,11 +132,11 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     public bool IsSearching => _searchText.Trim().Length > 0;
 
     /// <summary>Liste boşken ortada gösterilen açıklama (boş klasör ya da sonuçsuz arama).</summary>
-    public bool IsListEmpty => HasArchive && Items.Count == 0;
+    public bool IsListEmpty => HasArchive && (Items.Count == 0 || (Items.Count == 1 && Items[0].IsParent));
     public string EmptyText => IsSearching ? $"\"{_searchText.Trim()}\" bulunamadı" : "Bu klasör boş";
     public bool CanGoBack => _back.Count > 0 || (HasArchive && IsSearching);
     public bool CanGoForward => _forward.Count > 0;
-    public bool CanGoUp => _levels.Count > 1 || (_levels.Count == 1 && Current.Folder.Length > 0);
+    public bool CanGoUp => HasArchive;
     public bool HasSelection => _selection.Count > 0;
 
     /// <summary>Ana düğme ne yapacağını söyler: "Tümünü çıkar", "Seçileni çıkar", "3 öğeyi çıkar".</summary>
@@ -234,6 +237,8 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
             Navigate(ArchiveTree.Parent(Current.Folder));
         else if (_levels.Count > 1)
             await NavigateToSegmentAsync(new("", _levels.Count - 2, _levels[^2].Folder));
+        else
+            ExitArchiveRequested?.Invoke();
     }
 
     /// <summary>Aramadayken önce aramadan çıkar, sonra gezilen yerlere sırayla döner.</summary>
@@ -308,9 +313,14 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
             OnPropertyChanged(name);
     }
 
-    /// <summary>Çift tıklama / Enter: klasöre gir, iç arşivi aç ya da dosyayı varsayılan uygulamayla aç.</summary>
+    /// <summary>Çift tıklama / Enter: üst klasöre çık, klasöre gir, iç arşivi aç ya da dosyayı varsayılan uygulamayla aç.</summary>
     public async Task ActivateAsync(EntryItem item)
     {
+        if (item.IsParent)
+        {
+            await GoUpAsync();
+            return;
+        }
         if (item.IsFolder)
         {
             Navigate(item.Path.TrimEnd('/'));
@@ -392,7 +402,7 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
 
     public void Select(IReadOnlyList<EntryItem> selection)
     {
-        _selection = selection;
+        _selection = [.. selection.Where(s => !s.IsParent)];
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(ExtractLabel));
         OnPropertyChanged(nameof(CanDelete));
@@ -883,7 +893,16 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
     private void RefreshItems()
     {
         // Düzenleme sırasında arşiv kısa süre kapalı olabilir.
-        Items = HasArchive ? Current.Tree.Children(Current.Folder, _sort, _descending).Select(item => new EntryItem(item)).ToList() : [];
+        if (HasArchive)
+        {
+            var list = new List<EntryItem> { EntryItem.ParentRow };
+            list.AddRange(Current.Tree.Children(Current.Folder, _sort, _descending).Select(item => new EntryItem(item)));
+            Items = list;
+        }
+        else
+        {
+            Items = [];
+        }
         _selection = [];
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(ExtractLabel));
@@ -914,7 +933,10 @@ public sealed class ArchiveTabViewModel(ArchiveOpener opener, TaskQueue tasks, U
         if (_selection.Count == 0)
         {
             if (!IsSearching)
-                Status = $"{Items.Count:N0} öğe";
+            {
+                var count = Items.Count - (Items.Count > 0 && Items[0].IsParent ? 1 : 0);
+                Status = $"{count:N0} öğe";
+            }
             return;
         }
         var size = _selection.Sum(s => s.Item.Size);

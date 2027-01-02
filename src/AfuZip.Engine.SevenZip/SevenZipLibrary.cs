@@ -202,6 +202,8 @@ public sealed unsafe class SevenZipLibrary : IDisposable
         ArchiveFormat.Xz => "xz",
         ArchiveFormat.Zstd => "zstd",
         ArchiveFormat.Lz4 => "lz4",
+        ArchiveFormat.Lz5 => "lz5",
+        ArchiveFormat.Lizard => "lizard",
         ArchiveFormat.Brotli => "brotli",
         ArchiveFormat.Lzma => "lzma",
         ArchiveFormat.Iso => "Iso",
