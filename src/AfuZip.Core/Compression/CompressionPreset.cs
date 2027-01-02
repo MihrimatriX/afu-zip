@@ -38,16 +38,19 @@ public sealed record CompressionPreset(
     public static CompressionPreset Developer { get; } =
         new("dev", "Geliştirici", ArchiveFormat.Zstd, "ZSTD", 19, true, "Linux ve sunucular için tar.zst.", TarWrapped: true);
 
-    public static IReadOnlyList<CompressionPreset> All { get; } = [Fast, Balanced, Maximum, Archive, Share, Developer];
+    public static CompressionPreset Zpaq { get; } =
+        new("zpaq", "ZPAQ (Ultra)", ArchiveFormat.Zpaq, "ZPAQ", 4, true, "Tekilleştirme ve PAQ ile en yüksek sıkıştırma.");
+
+    public static IReadOnlyList<CompressionPreset> All { get; } = [Fast, Balanced, Maximum, Archive, Zpaq, Share, Developer];
 
     /// <summary>
-    /// Sıkıştırmadan mı saklar? 7z ve zip'te seviye 0 "sakla" demektir (7-Zip arayüzündeki gibi); düz tar hiç
+    /// Sıkıştırmadan mı saklar? 7z, zip ve zpaq'ta seviye 0 "sakla" demektir; düz tar hiç
     /// sıkıştırmaz. gzip, xz, bzip2 ve zstd saklayamaz: onlarda 0 en hızlı seviyedir.
     /// </summary>
     public bool Stores =>
         Method.Equals("Copy", StringComparison.OrdinalIgnoreCase) || Method.Equals("Store", StringComparison.OrdinalIgnoreCase) ||
         Format == ArchiveFormat.Tar ||
-        Level == 0 && Format is ArchiveFormat.SevenZip or ArchiveFormat.Zip;
+        Level == 0 && Format is ArchiveFormat.SevenZip or ArchiveFormat.Zip or ArchiveFormat.Zpaq;
 
     /// <summary>
     /// Ek motor (7-Zip ZS) yokken aynı niyetin resmî 7-Zip ile karşılığı: hızlı ZSTD → LZMA2 3, Dengeli → LZMA2 5,
@@ -68,9 +71,16 @@ public sealed record CompressionPreset(
     /// 7z.dll yoksa zip'e (yönetilen motor), ek motor yoksa 7z'de LZMA2'ye, tar.zst'de Dengeli'ye düşer.
     /// </summary>
     /// <param name="hasZstd">Ek motor (7-Zip ZS) var mı: Zstandard ve Fast LZMA2 yazabiliyor mu.</param>
-    public static CompressionPreset ForEngines(string? id, bool hasSevenZip, bool hasZstd)
+    /// <param name="hasZpaq">ZPAQ motoru (zpaqfranz) kurulu mu.</param>
+    public static CompressionPreset ForEngines(string? id, bool hasSevenZip, bool hasZstd, bool hasZpaq = false)
     {
         var preset = All.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)) ?? Balanced;
+        if (preset.Format == ArchiveFormat.Zpaq)
+        {
+            if (hasZpaq)
+                return preset;
+            preset = Archive;
+        }
         if (!hasSevenZip)
             return preset.Format is ArchiveFormat.Zip ? preset : Share;
         if (hasZstd || preset.Method is not ("ZSTD" or "FLZMA2"))
@@ -78,7 +88,7 @@ public sealed record CompressionPreset(
         return (preset.Format == ArchiveFormat.SevenZip ? preset : Balanced).ToLzma2();
     }
 
-    /// <summary>Hedef dosya adından preset çıkarır: .zip → Paylaşım, .tar.gz → tar + gzip, .7z → Dengeli.</summary>
+    /// <summary>Hedef dosya adından preset çıkarır: .zip → Paylaşım, .tar.gz → tar + gzip, .7z → Dengeli, .zpaq → ZPAQ.</summary>
     public static CompressionPreset ForPath(string archivePath)
     {
         var name = Path.GetFileName(archivePath).ToLowerInvariant();
@@ -90,17 +100,30 @@ public sealed record CompressionPreset(
             return new("tar-xz", "tar.xz", ArchiveFormat.Xz, "LZMA2", 6, true, "tar + xz", TarWrapped: true);
         if (name.EndsWith(".tar.bz2", StringComparison.Ordinal) || name.EndsWith(".tbz2", StringComparison.Ordinal))
             return new("tar-bz2", "tar.bz2", ArchiveFormat.BZip2, "BZip2", 9, true, "tar + bzip2", TarWrapped: true);
+        if (name.EndsWith(".tar.lz4", StringComparison.Ordinal) || name.EndsWith(".tlz4", StringComparison.Ordinal))
+            return new("tar-lz4", "tar.lz4", ArchiveFormat.Lz4, "LZ4", 1, true, "tar + lz4", TarWrapped: true);
+        if (name.EndsWith(".tar.br", StringComparison.Ordinal) || name.EndsWith(".tbr", StringComparison.Ordinal))
+            return new("tar-br", "tar.br", ArchiveFormat.Brotli, "BROTLI", 5, true, "tar + brotli", TarWrapped: true);
+        if (name.EndsWith(".tar.lz5", StringComparison.Ordinal) || name.EndsWith(".tlz5", StringComparison.Ordinal))
+            return new("tar-lz5", "tar.lz5", ArchiveFormat.Lz5, "LZ5", 1, true, "tar + lz5", TarWrapped: true);
+        if (name.EndsWith(".tar.liz", StringComparison.Ordinal) || name.EndsWith(".tliz", StringComparison.Ordinal))
+            return new("tar-liz", "tar.liz", ArchiveFormat.Lizard, "LIZARD", 17, true, "tar + lizard", TarWrapped: true);
 
         return FormatSniffer.FromExtension(archivePath) switch
         {
             ArchiveFormat.Zip => Share,
             ArchiveFormat.Tar => new("tar", "TAR", ArchiveFormat.Tar, "Store", 0, false, "Sıkıştırmasız tar"),
             ArchiveFormat.SevenZip => Balanced,
+            ArchiveFormat.Zpaq => Zpaq,
             // Tek dosya sıkıştırıcıları: yalnızca bir dosya alır (klasör için tar.* kullanılır).
             ArchiveFormat.GZip => new("gz", "gzip", ArchiveFormat.GZip, "Deflate", 6, false, "Tek dosya, gzip"),
             ArchiveFormat.Xz => new("xz", "xz", ArchiveFormat.Xz, "LZMA2", 6, false, "Tek dosya, xz"),
             ArchiveFormat.BZip2 => new("bz2", "bzip2", ArchiveFormat.BZip2, "BZip2", 9, false, "Tek dosya, bzip2"),
             ArchiveFormat.Zstd => new("zst", "zstd", ArchiveFormat.Zstd, "ZSTD", 9, false, "Tek dosya, Zstandard"),
+            ArchiveFormat.Lz4 => new("lz4", "lz4", ArchiveFormat.Lz4, "LZ4", 1, false, "Tek dosya, LZ4"),
+            ArchiveFormat.Lz5 => new("lz5", "lz5", ArchiveFormat.Lz5, "LZ5", 1, false, "Tek dosya, LZ5"),
+            ArchiveFormat.Lizard => new("liz", "lizard", ArchiveFormat.Lizard, "LIZARD", 17, false, "Tek dosya, Lizard"),
+            ArchiveFormat.Brotli => new("br", "brotli", ArchiveFormat.Brotli, "BROTLI", 5, false, "Tek dosya, Brotli"),
             ArchiveFormat.Wim => new("wim", "WIM", ArchiveFormat.Wim, "Copy", 0, false, "Windows görüntüsü"),
             var other => throw new NotSupportedException($"'{Path.GetExtension(archivePath)}' uzantısı için preset yok ({other.DisplayName()})."),
         };

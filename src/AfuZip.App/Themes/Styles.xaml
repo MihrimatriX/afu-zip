@@ -40,7 +40,23 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Komut şeridi eylem düğmeleri (kompakt ve normal) -->
+    <!-- Klasik WinRAR / 7-Zip ana araç çubuğu düğmeleri: net simge + kısa etiket -->
+    <Style x:Key="ClassicActionButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+        <Setter Property="MinWidth" Value="58" />
+        <Setter Property="Height" Value="46" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="ClassicActionChevronStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="46" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="0,4,4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style x:Key="CompactToolbarButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
         <Setter Property="Height" Value="28" />
         <Setter Property="Padding" Value="8,0" />

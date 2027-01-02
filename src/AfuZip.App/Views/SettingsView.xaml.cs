@@ -3,6 +3,7 @@ using System.Reflection;
 using AfuZip.App.Services;
 using AfuZip.Core;
 using AfuZip.Engine.SevenZip;
+using AfuZip.Engine.Zpaq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -13,11 +14,13 @@ namespace AfuZip.App.Views;
 public sealed partial class SettingsView : UserControl
 {
     private readonly SevenZipEngine _engine;
+    private readonly ZpaqEngine? _zpaq;
     private bool _syncing;
 
-    public SettingsView(SevenZipEngine engine)
+    public SettingsView(SevenZipEngine engine, ZpaqEngine? zpaq = null)
     {
         _engine = engine;
+        _zpaq = zpaq;
         InitializeComponent();
 
         var s = SettingsStore.Current;
@@ -101,11 +104,15 @@ public sealed partial class SettingsView : UserControl
 
     private void ShowPreset() => PresetText.Text = SelectedPreset.Description;
 
-    private void ShowEngine() => EngineText.Text = !_engine.IsAvailable
-        ? "Arşiv motoru (7z.dll) eksik: yalnızca zip, tar ve tar.gz açılıp oluşturulabilir. AFU Zip'i yeniden kurun."
-        : _engine.HasZstd
-            ? $"Motor: 7-Zip ve 7-Zip ZS (GNU LGPL). {_engine.Formats.Count} biçimi açar, {_engine.Formats.Count(f => f.CanUpdate)} biçimde arşiv oluşturur."
-            : "Ek motor (7z-zs.dll) eksik: Zstandard, Brotli, LZ4 ve Fast LZMA2 ile sıkıştırılamaz. AFU Zip'i yeniden kurun.";
+    private void ShowEngine()
+    {
+        var zpaqNote = _zpaq?.IsAvailable == true ? " · ZPAQ (zpaqfranz)" : "";
+        EngineText.Text = !_engine.IsAvailable
+            ? $"Arşiv motoru (7z.dll) eksik: yalnızca zip, tar ve tar.gz açılıp oluşturulabilir{zpaqNote}."
+            : _engine.HasZstd
+                ? $"Motorlar: 7-Zip, 7-Zip ZS (Zstandard, Brotli, LZ4, LZ5, Lizard, FLZMA2){zpaqNote}. {_engine.Formats.Count} biçim açar, {_engine.Formats.Count(f => f.CanUpdate) + (_zpaq?.IsAvailable == true ? 1 : 0)} biçimde yazar."
+                : $"Ek motor (7z-zs.dll) eksik: Zstandard, Brotli, LZ4 ve Fast LZMA2 kullanılamaz{zpaqNote}.";
+    }
 
     private void OnShellToggled(object sender, RoutedEventArgs e)
     {

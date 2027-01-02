@@ -200,7 +200,7 @@ jobs:
           $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Kurulum çıkış kodu $($p.ExitCode)" }
           $app = Join-Path $env:LOCALAPPDATA 'Programs\AFU Zip'
-          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7z-zs.dll', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt', 'unins000.exe') {
+          foreach ($f in 'AfuZip.exe', 'AfuZip.ShellExtension.dll', '7z.dll', '7z-zs.dll', 'zpaqfranz.exe', '7-Zip-License.txt', '7-Zip-ZS-License.txt', '7-Zip-ZS-codecs.txt', 'zpaqfranz-License.txt', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "Kurulumda eksik: $f" }
           }
           $handler = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\*\shell\AfuZip').ExplorerCommandHandler

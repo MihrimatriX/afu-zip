@@ -11,7 +11,7 @@ namespace AfuZip.App.Views;
 /// <summary>"Arşiv oluştur" diyaloğunun içeriği. Diyaloğun kendisi <see cref="ShowAsync"/> ile kurulur.</summary>
 public sealed partial class CreateArchivePanel : UserControl
 {
-    private const double PreferredWidth = 480; // kompakt pencereye sığan diyalog genişliği
+    private const double PreferredWidth = 600; // 7-Zip / WinRAR tarzı 2 sütunlu doğrudan yerleşim
 
     private readonly Func<nint> _windowHandle;
 
@@ -31,8 +31,8 @@ public sealed partial class CreateArchivePanel : UserControl
         // Dar ya da kısa pencerede diyalog taşmaz; içerik gerekiyorsa kendi içinde kayar.
         void Fit()
         {
-            panel.Width = Math.Clamp(root.Size.Width - 88, 280, PreferredWidth);
-            panel.Scroller.MaxHeight = Math.Clamp(root.Size.Height - 170, 220, 560);
+            panel.Width = Math.Clamp(root.Size.Width - 64, 320, PreferredWidth);
+            panel.Scroller.MaxHeight = Math.Clamp(root.Size.Height - 180, 220, 580);
         }
         void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Fit();
         Fit();
@@ -40,14 +40,15 @@ public sealed partial class CreateArchivePanel : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = "Arşiv oluştur",
+            Title = "Arşive ekle",
             Content = panel,
             PrimaryButtonText = "Oluştur",
             CloseButtonText = "Vazgeç",
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = viewModel.IsValid,
         };
-        dialog.Resources["ContentDialogPadding"] = new Thickness(18, 16, 18, 16);
+        dialog.Resources["ContentDialogMaxWidth"] = 680.0;
+        dialog.Resources["ContentDialogPadding"] = new Thickness(18, 14, 18, 14);
         // Dosyalar belliyse geriye kalan tek soru ad (yazmaya başlamak yeter); değilse önce dosya eklenir.
         dialog.Opened += (_, _) =>
         {

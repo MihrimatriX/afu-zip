@@ -8,7 +8,8 @@
     xmlns:vm="using:AfuZip.App.ViewModels"
     xmlns:views="using:AfuZip.App.Views">
 
-    <!-- Windows Gezgini düzeni: gezinme (geri, ileri, yukarı, adres, arama) · komutlar · ağaç ve katmanlı liste · durum çubuğu. -->
+    <!-- WinRAR / 7-Zip arşiv görünümü: gezinme ve adres · uyarılar · ağaç ve dosya listesi · durum çubuğu.
+         Ana menü ve araç çubuğu MainWindow'dadır. -->
     <Grid x:Name="Root" Background="Transparent" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.Resources>
             <Style x:Key="HeaderButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
@@ -36,7 +37,6 @@
 
         <Grid.RowDefinitions>
             <RowDefinition x:Name="NavBarRow" Height="36" />
-            <RowDefinition x:Name="CommandBarRow" Height="36" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition x:Name="StatusBarRow" Height="24" />
@@ -79,169 +79,16 @@
                             TextBoxStyle="{StaticResource CompactSearchTextBoxStyle}"
                             PlaceholderText="Arşivde ara" AutomationProperties.Name="Arşivde ara" ToolTipService.ToolTip="Ctrl+F"
                             Text="{x:Bind ViewModel.SearchText, Mode=OneWay}" TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown" />
+            <ProgressBar Grid.ColumnSpan="5" VerticalAlignment="Bottom" IsIndeterminate="True"
+                         Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
         </Grid>
-
-        <!-- Komutlar (solda) ve görünüm kısayolları (sağda: ağaç, yoğunluk, sütunlar) -->
-        <Grid Grid.Row="1" Padding="10,0,10,4" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                <!-- Asıl eylem tek tıkla: seçim varsa seçilenleri, yoksa hepsini arşivin yanına çıkarır -->
-                <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
-                    <Button x:Name="ExtractButton" Style="{StaticResource AccentButtonStyle}" Height="28" Padding="10,0" CornerRadius="4,0,0,4" Click="OnExtract"
-                            IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Arşivin bulunduğu klasöre çıkarır (Ctrl+E)"
-                            AutomationProperties.Name="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE896;" FontSize="13" />
-                            <TextBlock x:Name="ExtractButtonText" Text="{x:Bind ViewModel.ExtractLabel, Mode=OneWay}" FontSize="13" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="ExtractMenuButton" Style="{StaticResource AccentButtonStyle}" Height="28" CornerRadius="0,4,4,0" Padding="6,0"
-                            IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}" ToolTipService.ToolTip="Nereye çıkarılacağını seçin"
-                            AutomationProperties.Name="Çıkarma seçenekleri">
-                        <FontIcon Glyph="&#xE70D;" FontSize="9" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuFlyoutItem Text="Buraya çıkar" Click="OnExtract" KeyboardAcceleratorTextOverride="Ctrl+E" />
-                                <MenuFlyoutItem Text="Başka klasöre çıkar…" Click="OnExtractTo" />
-                                <MenuFlyoutSeparator Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
-                                <MenuFlyoutItem Text="Tümünü buraya çıkar" Click="OnExtractAllHere"
-                                                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
-                                <MenuFlyoutItem Text="Tümünü başka klasöre çıkar…" Click="OnExtractAllTo"
-                                                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                </StackPanel>
-
-                <Border Width="1" Height="16" Margin="6,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" VerticalAlignment="Center" />
-
-                <Button x:Name="AddButton" Style="{StaticResource CompactToolbarButtonStyle}"
-                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
-                        ToolTipService.ToolTip="Ekle (listeye sürükleyerek de olur)" AutomationProperties.Name="Ekle">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE710;" FontSize="13" />
-                        <TextBlock x:Name="AddLabel" Text="Ekle" />
-                        <FontIcon Glyph="&#xE70D;" FontSize="8" Opacity="0.7" Margin="0,1,0,0" />
-                    </StackPanel>
-                    <Button.Flyout>
-                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                            <MenuFlyoutItem Text="Dosya ekle…" Click="OnAddFiles" />
-                            <MenuFlyoutItem Text="Klasör ekle…" Click="OnAddFolder" />
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-
-                <Button x:Name="DeleteButton" Style="{StaticResource CompactToolbarButtonStyle}" Click="OnDelete"
-                        IsEnabled="{x:Bind ViewModel.CanDelete, Mode=OneWay}"
-                        ToolTipService.ToolTip="Sil (Del)" AutomationProperties.Name="Sil">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE74D;" FontSize="13" />
-                        <TextBlock x:Name="DeleteLabel" Text="Sil" />
-                    </StackPanel>
-                </Button>
-
-                <Button x:Name="TestButton" Style="{StaticResource CompactToolbarButtonStyle}" Click="OnTest"
-                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}"
-                        ToolTipService.ToolTip="Dosyaların bozulmadığını denetler; diske yazmaz" AutomationProperties.Name="Test et">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE73E;" FontSize="13" />
-                        <TextBlock x:Name="TestLabel" Text="Test et" />
-                    </StackPanel>
-                </Button>
-
-                <Button x:Name="InfoButton" Style="{StaticResource CompactToolbarButtonStyle}" Click="OnShowInfo"
-                        IsEnabled="{x:Bind ViewModel.HasArchive, Mode=OneWay}"
-                        ToolTipService.ToolTip="Arşiv bilgisi" AutomationProperties.Name="Arşiv bilgisi">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon Glyph="&#xE946;" FontSize="13" />
-                        <TextBlock x:Name="InfoLabel" Text="Arşiv bilgisi" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
-
-            <!-- Görünüm kısayolları: seçili anahtarlar vurgu rengiyle ana düğmeyle yarışmaz (KIMLIK.md) -->
-            <StackPanel x:Name="ViewTools" Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                <StackPanel.Resources>
-                    <ResourceDictionary>
-                        <ResourceDictionary.ThemeDictionaries>
-                            <ResourceDictionary x:Key="Default">
-                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlStrokeColorDefaultBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlStrokeColorDefaultBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="Light">
-                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlStrokeColorDefaultBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlStrokeColorDefaultBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="HighContrast">
-                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SystemControlHighlightAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SystemControlHighlightAltChromeWhiteBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SystemControlHighlightAltTransparentBrush" />
-                            </ResourceDictionary>
-                        </ResourceDictionary.ThemeDictionaries>
-                    </ResourceDictionary>
-                </StackPanel.Resources>
-
-                <ToggleButton x:Name="TreeToggleButton" Width="28" Height="26" Padding="0" Click="OnTreeToggleClick"
-                              ToolTipService.ToolTip="Klasör ağacını göster ya da gizle" AutomationProperties.Name="Klasör ağacı">
-                    <FontIcon Glyph="&#xE90C;" FontSize="13" />
-                </ToggleButton>
-
-                <ToggleButton x:Name="DensityToggleButton" Height="26" Padding="7,0" Click="OnDensityToggleClick"
-                              AutomationProperties.Name="Kompakt görünüm">
-                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE8FD;" FontSize="13" />
-                        <TextBlock x:Name="DensityLabel" Text="Kompakt" FontSize="12" VerticalAlignment="Center" />
-                    </StackPanel>
-                </ToggleButton>
-
-                <Button x:Name="ColumnsButton" Style="{StaticResource CompactIconButtonStyle}" Click="OnColumnsClick"
-                        ToolTipService.ToolTip="Görünür sütunları seç" AutomationProperties.Name="Sütunlar">
-                    <FontIcon Glyph="&#xE8A9;" FontSize="13" />
-                </Button>
-            </StackPanel>
-        </Grid>
-
-        <ProgressBar Grid.Row="1" VerticalAlignment="Bottom" IsIndeterminate="True"
-                     Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
 
         <!-- Kalıcı uyarılar: sorunlu arşiv, dışarıda değiştirilen dosya -->
-        <StackPanel Grid.Row="2">
-            <InfoBar Margin="8,0,8,6" Severity="Warning" IsClosable="True" Title="Arşivde sorun var"
+        <StackPanel Grid.Row="1">
+            <InfoBar Margin="8,4,8,4" Severity="Warning" IsClosable="True" Title="Arşivde sorun var"
                      Visibility="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
                      IsOpen="{x:Bind ViewModel.HasWarning, Mode=OneWay}" Message="{x:Bind ViewModel.Warning, Mode=OneWay}" />
-            <InfoBar Margin="8,0,8,6" Severity="Informational" IsClosable="True"
+            <InfoBar Margin="8,4,8,4" Severity="Informational" IsClosable="True"
                      Visibility="{x:Bind ViewModel.HasPendingEdits, Mode=OneWay}"
                      IsOpen="{x:Bind ViewModel.HasPendingEdits, Mode=OneWay}"
                      Title="Dosya dışarıda değiştirildi"
@@ -254,7 +101,7 @@
         </StackPanel>
 
         <!-- [ağaç | ayraç] katmanlı liste yüzeyi -->
-        <Grid Grid.Row="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1" SizeChanged="OnBodySizeChanged">
+        <Grid Grid.Row="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1" SizeChanged="OnBodySizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="TreeColumn" Width="0" />
                 <ColumnDefinition Width="Auto" />
@@ -298,8 +145,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Sütun başlıkları: tıklayınca sıralar, aradaki çizgi sürüklenince genişler, sağ tıklayınca sütun seçilir.
-                     Sütun genişliklerini kod verir (UpdateColumns). -->
+                <!-- Sütun başlıkları: tıklayınca sıralar, aradaki çizgi sürüklenince genişler, sağ tıklayınca sütun seçilir. -->
                 <Grid x:Name="HeaderGrid" Padding="10,0,10,0" Background="Transparent"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                     <Grid.ContextFlyout>
@@ -371,7 +217,7 @@
                 </ListView>
 
                 <!-- Boş klasör ya da sonuçsuz arama -->
-                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,28,0,0" Spacing="6"
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,48,0,0" Spacing="6"
                             IsHitTestVisible="False" Visibility="{x:Bind ViewModel.IsListEmpty, Mode=OneWay}">
                     <FontIcon Glyph="&#xE8B7;" FontSize="20" Foreground="{ThemeResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center" />
                     <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"
@@ -380,8 +226,8 @@
             </Grid>
         </Grid>
 
-        <!-- Durum çubuğu: solda öğe sayısı ve seçim (Explorer gibi), sağda arşivin özeti -->
-        <Grid Grid.Row="4" Padding="12,0" ColumnSpacing="16">
+        <!-- Durum çubuğu -->
+        <Grid Grid.Row="3" Padding="12,0" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

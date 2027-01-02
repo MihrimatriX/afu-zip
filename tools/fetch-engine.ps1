@@ -1,4 +1,4 @@
-﻿# AFU Zip'in arşiv motorlarını indirir. İkisi de pakete girer; kullanıcının 7-Zip ya da 7-Zip ZS kurması gerekmez.
+# AFU Zip'in arşiv motorlarını indirir. İkisi de pakete girer; kullanıcının 7-Zip ya da 7-Zip ZS kurması gerekmez.
 #
 #   7z.dll     Resmî 7-Zip. Arşivleri bu açar: güvenlik düzeltmeleri önce buraya gelir.
 #   7z-zs.dll  7-Zip ZS. Resmî sürümün yazamadığı yöntemler: Zstandard, Brotli, LZ4, LZ5, Lizard, Fast LZMA2, tar.zst.
@@ -83,3 +83,22 @@ foreach ($engine in $engines) {
   Copy-Item (Join-Path $work 'License.txt') (Join-Path $Out $engine.License) -Force
   Write-Host "$($engine.Name) ($arch): $(Join-Path $Out $engine.Dll)"
 }
+
+# ZPAQ motoru (zpaqfranz 67.1, MIT): x64 ikilisi Windows 11 ARM64'te de Prism ile sorunsuz çalışır.
+$zpaq = @{
+  Name = 'zpaqfranz 67.1'
+  Url  = 'https://github.com/fcorbelli/zpaqfranz/releases/download/67.1/zpaqfranz.exe'
+  Hash = 'bf8327c7db23020a0edbd3082ba5a4d6d4a1e239e7b1bf48899b44d625df6c6f'
+  Exe  = 'zpaqfranz.exe'
+}
+$zpaqWork = Join-Path $root 'artifacts/engine-cache/zpaqfranz-67.1'
+$zpaqFile = Join-Path $zpaqWork $zpaq.Exe
+New-Item -ItemType Directory -Force $zpaqWork | Out-Null
+if (-not (Test-Path $zpaqFile)) { Invoke-WebRequest $zpaq.Url -OutFile $zpaqFile -UseBasicParsing }
+$zpaqActual = (Get-FileHash $zpaqFile -Algorithm SHA256).Hash
+if ($zpaqActual -ne $zpaq.Hash) {
+  Remove-Item $zpaqFile
+  throw "$($zpaq.Exe) SHA-256 uyuşmuyor: beklenen $($zpaq.Hash), gelen $zpaqActual"
+}
+Copy-Item $zpaqFile (Join-Path $Out $zpaq.Exe) -Force
+Write-Host "$($zpaq.Name) ($arch): $(Join-Path $Out $zpaq.Exe)"

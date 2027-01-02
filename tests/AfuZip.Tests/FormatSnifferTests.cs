@@ -12,6 +12,10 @@ public class FormatSnifferTests
         { [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0x00], ArchiveFormat.Xz },
         { [0x28, 0xB5, 0x2F, 0xFD, 0x24], ArchiveFormat.Zstd },
         { [0x04, 0x22, 0x4D, 0x18, 0x64], ArchiveFormat.Lz4 },
+        { [0x05, 0x22, 0x4D, 0x18, 0x64], ArchiveFormat.Lz5 },
+        { [0x06, 0x22, 0x4D, 0x18, 0x64], ArchiveFormat.Lizard },
+        { [0x37, 0x6B, 0x53, 0x74, 0xA0, 0x31, 0x83, 0xD3, 0x8C, 0xB2, 0x28, 0xB0, 0xD3, 0x7A, 0x50, 0x51], ArchiveFormat.Zpaq },
+        { [0x7A, 0x50, 0x51, 0x02], ArchiveFormat.Zpaq },
         { [0x1F, 0x8B, 0x08, 0x00], ArchiveFormat.GZip },
         { [0x42, 0x5A, 0x68, 0x39], ArchiveFormat.BZip2 },
         { [0x4D, 0x53, 0x43, 0x46, 0x00], ArchiveFormat.Cab },
@@ -56,6 +60,9 @@ public class FormatSnifferTests
 
     [Theory]
     [InlineData("yedek.tar.br", ArchiveFormat.Brotli)]
+    [InlineData("yedek.zpaq", ArchiveFormat.Zpaq)]
+    [InlineData("yedek.tar.lz5", ArchiveFormat.Lz5)]
+    [InlineData("yedek.tar.liz", ArchiveFormat.Lizard)]
     [InlineData("Kitap.CBZ", ArchiveFormat.Zip)]
     [InlineData("install.esd", ArchiveFormat.Wim)]
     [InlineData("notlar.txt", ArchiveFormat.Unknown)]

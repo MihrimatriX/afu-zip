@@ -80,6 +80,7 @@ public static class CompressionTuner
             ("ZSTD", true) => TuneZstdInZip(preset, input, budget, workers),
             ("ZSTD", false) => TuneZstd(preset, input.TotalBytes, budget, workers),
             ("BROTLI", _) => TuneSmallWindow(preset, budget, workers, preset.Level switch { >= 10 => 256 * MB, 9 => 96 * MB, _ => 32 * MB }),
+            ("ZPAQ", _) => TuneZpaq(preset, budget, workers),
             // Deflate ve bzip2: pencere küçük, zip'te bellek tamponlara gider.
             (_, true) => TuneZip(preset, input, budget, workers),
             _ => TuneSmallWindow(preset, budget, workers, 16 * MB),
@@ -279,6 +280,23 @@ public static class CompressionTuner
         while (parallel > 1 && parallel * perThread > budget)
             parallel--;
         return new(parallel, null, budget, null, preset.WordSize, null, parallel * perThread, 16 * MB);
+    }
+
+    /// <summary>ZPAQ bellek kullanımı (zpaq / zpaqfranz): seviye 1 ~32 MB, 2 ~64 MB, 3 ~128 MB, 4 ~256 MB, 5 ~512 MB / iş parçacığı.</summary>
+    private static CompressionTuning TuneZpaq(CompressionPreset preset, long budget, int workers)
+    {
+        var perThread = preset.Level switch
+        {
+            <= 1 => 32 * MB,
+            2 => 64 * MB,
+            3 => 128 * MB,
+            4 => 256 * MB,
+            _ => 512 * MB,
+        };
+        var parallel = workers;
+        while (parallel > 1 && parallel * perThread > budget)
+            parallel--;
+        return new(parallel, null, budget, null, null, null, parallel * perThread, perThread + 16 * MB);
     }
 
     /// <summary>Veriden büyük sözlük yalnızca bellek harcar; 7-Zip'in kabul ettiği 2^n ya da 3·2^n boyuna yuvarlanır.</summary>

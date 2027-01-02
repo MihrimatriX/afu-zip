@@ -21,8 +21,9 @@ public class CompressionMethodTests
         Assert.Equal("Deflate", CompressionMethods.For(ArchiveFormat.Zip, Everything)[0].Id);
         Assert.Empty(CompressionMethods.For(ArchiveFormat.Zstd, OfficialOnly));
 
-        // Tek akışlı biçimlerin ve tar'ın tek yöntemi vardır.
-        foreach (var format in new[] { ArchiveFormat.GZip, ArchiveFormat.Xz, ArchiveFormat.BZip2, ArchiveFormat.Zstd, ArchiveFormat.Tar })
+        // Tek akışlı biçimlerin, tar'ın ve zpaq'ın tek yöntemi vardır.
+        foreach (var format in new[] { ArchiveFormat.GZip, ArchiveFormat.Xz, ArchiveFormat.BZip2, ArchiveFormat.Zstd,
+                     ArchiveFormat.Lz4, ArchiveFormat.Lz5, ArchiveFormat.Lizard, ArchiveFormat.Brotli, ArchiveFormat.Tar, ArchiveFormat.Zpaq })
             Assert.Single(CompressionMethods.For(format, Everything));
 
         // zip'in tanımlamadığı yöntemler listede görünmez.

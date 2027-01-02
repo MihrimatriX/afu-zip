@@ -49,6 +49,9 @@ public sealed class AppSettings
     /// <summary>Ana pencerenin son yeri ve boyu; hiç kapatılmadıysa boş.</summary>
     public WindowBounds? Window { get; set; }
 
+    /// <summary>Yerel dosya yöneticisinde son açık klasör.</summary>
+    public string LastFolder { get; set; } = "";
+
     /// <summary>Başlangıç ekranındaki "Sağ tık menüsüne ekleyin" önerisi kapatıldı.</summary>
     public bool HideShellSuggestion { get; set; }
 }

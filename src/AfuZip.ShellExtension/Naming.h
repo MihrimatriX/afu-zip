@@ -12,12 +12,12 @@ namespace afuzip {
 // ShellRegistration.Extensions ile aynı liste (zip tabanlı belgeler bilerek yok).
 const wchar_t* const kArchiveExtensions[] = {
     L".7z", L".zip", L".zipx", L".rar", L".cbz", L".cbr", L".tar", L".gz", L".tgz", L".bz2", L".tbz2", L".xz", L".txz",
-    L".zst", L".tzst", L".lz4", L".lzma", L".br", L".iso", L".cab", L".wim", L".esd", L".001",
+    L".zst", L".tzst", L".lz4", L".lz5", L".liz", L".lzma", L".br", L".zpaq", L".iso", L".cab", L".wim", L".esd", L".001",
 };
 
 // SmartExtract.ArchiveStem ile aynı bileşik uzantılar.
 const wchar_t* const kCompoundExtensions[] = {
-    L".tar.gz", L".tar.bz2", L".tar.xz", L".tar.zst", L".tar.lz4", L".tar.br", L".tar.lzma", L".tar.z",
+    L".tar.gz", L".tar.bz2", L".tar.xz", L".tar.zst", L".tar.lz4", L".tar.lz5", L".tar.liz", L".tar.br", L".tar.lzma", L".tar.z",
 };
 
 inline std::wstring Lower(std::wstring text)
